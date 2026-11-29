@@ -45,8 +45,12 @@ def minute(t, start):
 
 def odd_line(entry, start):
     d = dict(entry["d"])
-    who = d.pop("hero", None) or ("Serpent" if entry["k"] == "beast.odd" else "?")
-    why = d.pop("why", "?")
+    if entry["k"] == "hero.float":
+        d.pop("hero", None)
+        who, why = d.pop("name", "?"), "float"
+    else:
+        who = d.pop("hero", None) or ("Serpent" if entry["k"] == "beast.odd" else "?")
+        why = d.pop("why", "?")
     rest = " ".join(f"{k}={v}" for k, v in d.items() if v is not None)
     return f"  {minute(entry['t'], start):>6}  {who:<10} {why:<8} {rest}"
 
@@ -65,10 +69,10 @@ def report(server, entries):
     else:
         print("  (no end marked)")
 
-    odd = [e for e in entries if e["k"] in ("bot.odd", "beast.odd")]
+    odd = [e for e in entries if e["k"] in ("bot.odd", "beast.odd", "hero.float")]
     print(f"\n-- Odd things: {len(odd)}")
     if odd:
-        counts = Counter((e["k"].split(".")[0], e["d"].get("why")) for e in odd)
+        counts = Counter((e["k"].split(".")[0], e["d"].get("why", "float")) for e in odd)
         print("  " + ", ".join(f"{who} {why} x{n}" for (who, why), n in counts.most_common()))
         for e in odd:
             print(odd_line(e, start))
@@ -78,6 +82,14 @@ def report(server, entries):
         print(f"  bot marks with 4 or more changes in between: {len(flaps)}")
         for hero, n in Counter(e["d"].get("hero") for e in flaps).most_common():
             print(f"    {hero} x{n}")
+
+    hitches = kinds.get("client.hitch", [])
+    if hitches:
+        print(f"\n-- The screen stood still: {len(hitches)} times, longest {max(e['d']['ms'] for e in hitches)} ms")
+        for e in hitches:
+            d = e["d"]
+            print(f"  {minute(e['t'], start):>6}  {d['ms']:>5} ms  lua {d.get('lua')} MB  memory {d.get('memory')} MB  "
+                  f"before: {d.get('before') or '-'}")
 
     problems = [e for e in entries if e["k"] in ("error", "warning")]
     if problems:

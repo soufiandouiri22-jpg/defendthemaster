@@ -4,7 +4,8 @@
 -- bottom right the mode (Quick Play or Ranked, which opens as Ranks.unlocked says) over the PLAY button, which puts
 -- the party in the queue (Net.Queue, server QueueService) and while it searches shows the time and cancels. Until the
 -- player has chosen his hero it reads CHOOSE HERO and opens the welcome screen (Lobby.Welcome); while two of the party
--- play the same hero it reads SAME HERO and cannot be pressed, the line above it saying which.
+-- play the same hero it reads SAME HERO and cannot be pressed, the line above it saying which. A member under another's
+-- lead presses it to say he is ready (green then, and again to take it back); the leader's waits till all are.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -213,6 +214,9 @@ local function playArea(page: Frame, api: any)
 			Widgets.paint(play, "Green")
 		elseif not leader then
 			playText.Text = "READY"
+			Widgets.enable(play, true, if Party.ready() then "Green" else "Gold")
+		elseif not Party.allReady() then
+			playText.Text = "WAITING"
 			Widgets.enable(play, false, "Gold")
 		else
 			playText.Text = "PLAY"
@@ -250,6 +254,9 @@ local function playArea(page: Frame, api: any)
 			api.welcome()
 		elseif state.state == "Searching" then
 			queue:FireServer("Cancel")
+		elseif not Party.isLeader() then
+			Party.setReady(not Party.ready())
+			UiSound.play("Pick", 0.6)
 		else
 			queue:FireServer("Join", mode)
 		end
@@ -287,7 +294,12 @@ local function playArea(page: Frame, api: any)
 			status.Text = "JOINING THE MATCH..."
 		else
 			local hero = clash()
-			status.Text = if hero then string.upper(hero) .. " TWICE: PICK DIFFERENT HEROES" else ""
+			status.Text = if hero
+				then string.upper(hero) .. " TWICE: PICK DIFFERENT HEROES"
+				elseif not Party.isLeader() and Party.ready() then "WAITING FOR THE LEADER"
+				elseif not Party.isLeader() then "PRESS READY WHEN YOU ARE"
+				elseif not Party.allReady() then "WAITING TILL EVERYONE IS READY"
+				else ""
 		end
 	end)
 	refresh()

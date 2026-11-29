@@ -33,10 +33,12 @@ local TraceService = require(script.Parent.TraceService)
 local QueueService = {}
 
 -- Who searches together: the party `player` is in, as its leader's id (the one who queues it) and its members in this
--- server; and, where parties can change while they search, a way to hear of it.
+-- server; and, where parties can change while they search, a way to hear of it; and, where members say they are ready
+-- (the lobby), the first of `player`'s party who is not.
 export type Parties = {
 	partyOf: (player: Player) -> (number, { Player }),
 	onChanged: ((callback: (leader: number) -> ()) -> ())?,
+	unready: ((player: Player) -> Player?)?,
 }
 local partyInfo: Parties
 
@@ -176,6 +178,11 @@ function QueueService.join(player: Player, mode: any)
 		return
 	end
 	if searching[leader] then
+		return
+	end
+	local waiting = partyInfo.unready and partyInfo.unready(player)
+	if waiting then
+		event:FireClient(player, "Notice", waiting.DisplayName .. " is not ready yet.", true)
 		return
 	end
 	local ids = {}

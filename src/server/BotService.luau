@@ -43,8 +43,9 @@ local BotService = {}
 
 local SETTINGS = Config.Bots
 local TICK = 0.1
--- How often a bot works out its way round the walls again, and how far its goal may move before it does sooner.
-local PATH_REFRESH, PATH_SLACK = 2, 6
+-- How often a bot works out its way round the walls again, and how far its goal may move before it does sooner; with
+-- no way found, how soon it tries again.
+local PATH_REFRESH, PATH_SLACK, PATH_RETRY = 2, 6, 0.5
 -- A bot that gains less than STUCK_STEP studs in STUCK_TIME seconds walking takes a path for DETOUR seconds.
 local STUCK_TIME, STUCK_STEP, DETOUR = 1, 1, 3
 -- How far above or below it a bot counts an enemy as level with it.
@@ -138,9 +139,10 @@ type Target = {
 local bots: { Bot } = {}
 local folder: Folder
 local stalls: { [string]: { Vector3 } } = {}
--- Per team the middles of its spawn pads, which heal (PadService), and how near one a bot waits to heal.
+-- Per team the middles of its spawn pads, which heal (PadService), how near one a bot waits to heal, and how near one
+-- it fights back what struck it there; and how far past Sight the hero it fights keeps it from going back to heal.
 local pads: { [string]: { Vector3 } } = {}
-local PAD_NEAR = 3
+local PAD_NEAR, PAD_FIGHT, PREY_SLACK = 3, 12, 8
 local made = 0
 -- Per team the heroes still to be played by its next bots.
 local waiting: { [string]: { string } } = {}
@@ -171,7 +173,7 @@ local DEFEND_SLACK, DEFEND_FAR = 15, 60
 local WATCH_TIME, WATCH_STEP = 4, 3
 local FLAP_COUNT, FLAP_TIME = 6, 6
 local ODD_GAP = 15
--- What a bot does standing still, as it should.
+-- What a bot does standing still, as it should: never stuck then.
 local STILL = { dead = true, cards = true, buy = true, heal = true, wait = true, leap = true }
 
 -- A minion's root is moved by the server, not by physics, so its velocity is measured from where it was a moment ago.
@@ -393,7 +395,7 @@ local function walkTo(b: Bot, goal: Vector3, now: number)
 		humanoid:MoveTo(flatGoal)
 		return
 	end
-	local stale = #b.path == 0
+	local stale = (#b.path == 0 and now - b.pathAt > PATH_RETRY)
 		or not b.pathGoal
 		or (b.pathGoal - goal).Magnitude > PATH_SLACK
 		or now - b.pathAt > PATH_REFRESH
@@ -416,6 +418,8 @@ local function walkTo(b: Bot, goal: Vector3, now: number)
 				b.path = path:GetWaypoints()
 				b.waypoint = math.min(2, #b.path)
 			else
+				-- Straight at its goal then, not along its path to where it went before.
+				b.path = {}
 				odd(b, "noPath", {
 					to = `{math.round(goal.X)},{math.round(goal.Z)}`,
 					status = if ok then path.Status.Name else "error",
@@ -1194,8 +1198,8 @@ end
 -- fewer than Potions potions and can buy one, then to its nearest spawn pad, where it waits. Never out of a fight with a
 -- hero (one within Sight, or one hurt it in the last Config.Pads.CombatPause seconds): there it fights on and drinks its
 -- potions. On the pad it fights back whatever hurt it in the last CombatPause seconds, a minion too, since the pad does
--- not heal it till then. Whether it went back this tick.
-local function retreat(b: Bot, root: BasePart, now: number): boolean
+-- not heal it till then. Whether it went back this tick, and what it fights by its pad instead.
+local function retreat(b: Bot, root: BasePart, now: number): (boolean, Target?)
 	local humanoid = b.humanoid :: Humanoid
 	if humanoid.Health < SETTINGS.Retreat * humanoid.MaxHealth then
 		b.healing = true
@@ -1206,11 +1210,14 @@ local function retreat(b: Bot, root: BasePart, now: number): boolean
 		return false
 	end
 	local hurt = ProgressService.heroHurtAt(humanoid.Parent :: Model)
-	if
-		(hurt and os.clock() - hurt < Config.Pads.CombatPause)
-		or #(enemiesNear(b.team, root.Position, SETTINGS.Sight)) > 0
-	then
+	if hurt and os.clock() - hurt < Config.Pads.CombatPause then
 		return false
+	end
+	-- The hero it fights holds it PREY_SLACK past Sight, so one on Sight's edge does not send it to and fro.
+	for _, hero in (enemiesNear(b.team, root.Position, SETTINGS.Sight + PREY_SLACK)) do
+		if hero.instance == b.prey or HeroKit.flat(hero.position - root.Position).Magnitude <= SETTINGS.Sight then
+			return false
+		end
 	end
 	local goal: Vector3? = nil
 	if
@@ -1232,11 +1239,18 @@ local function retreat(b: Bot, root: BasePart, now: number): boolean
 		if not best then
 			return false
 		end
-		if bestGap <= PAD_NEAR then
+		-- By its pad it fights the nearest enemy within PAD_FIGHT of it, or within Sight once struck, till that is
+		-- gone, so it does not step on and off its pad (owner, 2026-11-29: bots stumbled right before their pad).
+		if bestGap <= PAD_FIGHT then
 			local struck = ProgressService.hurtAt(humanoid.Parent :: Model)
-			if struck and os.clock() - struck < Config.Pads.CombatPause then
-				return false
+			local reach = if struck and os.clock() - struck < Config.Pads.CombatPause then SETTINGS.Sight else PAD_FIGHT
+			local _, near = enemiesNear(b.team, root.Position, reach)
+			local foe = nearest(near, root.Position)
+			if foe then
+				return false, foe
 			end
+		end
+		if bestGap <= PAD_NEAR then
 			b.aimFor = nil
 			humanoid:Move(Vector3.zero)
 			return true
@@ -1289,13 +1303,17 @@ local function think(b: Bot, now: number): (string, Target?)
 		walkTo(b, enemyFront + away * (Config.Master.Zone + WARDEN_MARGIN + 4), now)
 		return "leaveZone", nil
 	end
-	if retreat(b, root, now) then
+	local back, padFoe = retreat(b, root, now)
+	if back then
 		return "heal", nil
 	end
-	-- Out of a fight with a hero, over to its armory stall nearby when it has something to buy there (Config.Bots).
+	-- Out of a fight with a hero, over to its armory stall nearby when it has something to buy there (Config.Bots);
+	-- not while it goes back to heal, which sends it there itself for potions (owner, 2026-11-29: struck by its pad, it
+	-- went off to buy an item and back to the pad, again and again).
 	local stall = buys() and nearestStall(b, root.Position)
 	if
 		stall
+		and not b.healing
 		and HeroKit.flat(stall - root.Position).Magnitude <= SETTINGS.ShopTrip
 		and not ShopService.atShop(b.actor)
 		and #(enemiesNear(b.team, root.Position, SETTINGS.Sight)) == 0
@@ -1354,6 +1372,10 @@ local function think(b: Bot, now: number): (string, Target?)
 		end
 	end
 	target = target or engaged(b, heroes, now) or raider(b, heroes)
+	if not target and padFoe then
+		target = padFoe
+		doing = "pad"
+	end
 	if doing == "serpent" or doing == "beast" then
 		b.prey = nil
 	elseif target then
@@ -1448,7 +1470,7 @@ end
 -- changing what it does or whom FLAP_COUNT times in FLAP_TIME, with what it changed between.
 local function watch(b: Bot, doing: string, target: Target?, now: number)
 	local root, humanoid = b.root, b.humanoid
-	if not root or not humanoid or STILL[doing] then
+	if not root or not humanoid or doing == "dead" then
 		b.watchFrom, b.watchAt = nil, now
 		table.clear(b.flips)
 		return
@@ -1473,6 +1495,7 @@ local function watch(b: Bot, doing: string, target: Target?, now: number)
 	local from = b.watchFrom
 	if
 		not from
+		or STILL[doing]
 		or HeroKit.flat(root.Position - from).Magnitude >= WATCH_STEP
 		or humanoid.MoveDirection.Magnitude < 0.1
 	then

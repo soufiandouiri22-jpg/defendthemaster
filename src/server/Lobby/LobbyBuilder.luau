@@ -13,14 +13,23 @@ local K = ColosseumBuilder.Kit
 
 local LobbyBuilder = {}
 
--- The hall's walls stand this far behind the podium, this high, and reach this far to each side.
-local WALL_BACK, WALL_HEIGHT, WALL_REACH = 30, 30, 75
+-- The hall's walls stand this far behind the podium, this high, and reach this far to each side: far enough back for
+-- the party's podiums behind his (owner, 2026-11-29).
+local WALL_BACK, WALL_HEIGHT, WALL_REACH = 39, 30, 75
+-- The throne and its dais, this much bigger than the kit's, so they stand as large with the camera further back.
+local THRONE = 1.35
+local PILLAR_SINK = 0.35
 local STONE = Color3.fromRGB(92, 78, 66)
 local PLINTH = Color3.fromRGB(70, 60, 52)
 local FLOOR = Color3.fromRGB(88, 74, 62)
 local CARPET = Color3.fromRGB(122, 26, 30)
--- Where the camera stands and looks, from the podium's foot.
+-- Where the camera stands and looks, from the podium's foot; with friends in his party, further back and higher.
 local CAMERA, FOCUS = Vector3.new(0, 4.6, 15), Vector3.new(0, 3.7, 0)
+local PARTY_CAMERA, PARTY_FOCUS = Vector3.new(0, 6.4, 19), Vector3.new(0, 3.9, -3)
+-- The party's podiums behind his, in the order its members fill them: left, back right, right; each a copy of his pad
+-- this much smaller (Lobby.Showcase puts them up).
+local FRIEND_SPOTS = { Vector3.new(-7.5, 0, -8.3), Vector3.new(6, 0, -15), Vector3.new(9.5, 0, -8.3) }
+local FRIEND_SCALE = 0.75
 
 export type Hall = { map: Folder, showcase: CFrame }
 
@@ -136,9 +145,11 @@ function LobbyBuilder.build(): Hall
 		PLINTH,
 		Enum.Material.Slate
 	)
+	-- The side walls, from the back wall to well behind the camera.
+	local sideFrom, sideTo = -WALL_BACK - 2, 80
 	for _, side in { -1, 1 } do
-		local at = CFrame.new(side * (WALL_REACH - 1), height / 2, 20)
-		block(walls, Vector3.new(2, height, 120), at, STONE, Enum.Material.Brick)
+		local at = CFrame.new(side * (WALL_REACH - 1), height / 2, (sideFrom + sideTo) / 2)
+		block(walls, Vector3.new(2, height, sideTo - sideFrom), at, STONE, Enum.Material.Brick)
 	end
 
 	-- The red banners on the wall, two each side of the podium, and pillars between them.
@@ -147,11 +158,13 @@ function LobbyBuilder.build(): Hall
 	for _, x in { -30, -13, 13, 30 } do
 		K.kit(deco, "banner_red", CFrame.new(x, 8, -WALL_BACK + 1) * CFrame.Angles(0, math.pi, 0), bannerScale, false)
 	end
+	-- Sunk a little into the floor: the lit bevel round the foot of the mesh, over the dark floor without a shadow,
+	-- made them look as if they floated (owner, 2026-11-29).
 	for _, x in { -21.5, 21.5, -40, 40 } do
 		K.kit(
 			deco,
 			"pillar_whole",
-			CFrame.new(x, 0, -WALL_BACK + 3) * CFrame.Angles(0, math.pi, 0),
+			CFrame.new(x, -PILLAR_SINK, -WALL_BACK + 3) * CFrame.Angles(0, math.pi, 0),
 			K.byHeight("pillar_whole", 26)
 		)
 	end
@@ -159,18 +172,25 @@ function LobbyBuilder.build(): Hall
 	-- The Master's throne on its dais at the back, against the wall behind the podium and facing the camera, with a red
 	-- carpet from it to the podium's foot.
 	local throneSpot = CFrame.new(0, 0, -WALL_BACK + 6.2) * CFrame.Angles(0, math.pi, 0)
-	local dais = K.kit(deco, "dais", throneSpot, K.byWidth("dais", 10))
+	local dais = K.kit(deco, "dais", throneSpot, K.byWidth("dais", 10 * THRONE))
 	local daisTop = if dais then K.topOf(dais).Y else 3
-	K.kit(deco, "throne", throneSpot * CFrame.new(0, daisTop - 0.1, 1), K.byHeight("throne", 12))
-	block(deco, Vector3.new(5, 0.12, 14), CFrame.new(0, 0.06, -12.5), CARPET, Enum.Material.Fabric)
+	K.kit(deco, "throne", throneSpot * CFrame.new(0, daisTop - 0.1, THRONE), K.byHeight("throne", 12 * THRONE))
+	local carpetEnd = -WALL_BACK + 10.5
+	block(
+		deco,
+		Vector3.new(5, 0.12, -5.5 - carpetEnd),
+		CFrame.new(0, 0.06, (-5.5 + carpetEnd) / 2),
+		CARPET,
+		Enum.Material.Fabric
+	)
 
-	-- Fire: a brazier pillar on each side of the podium, braziers on columns further out, and wall braziers along the
-	-- wall, mirrored left and right.
+	-- Fire: a brazier pillar on each side of the podium, out at the screen's edges, braziers on columns further out,
+	-- and wall braziers along the wall, mirrored left and right.
 	local fires = K.folder(map, "Fires")
 	for _, side in { -1, 1 } do
-		K.brazier(fires, "brazier_pillar", CFrame.new(side * 11, 0, -6), 6)
+		K.brazier(fires, "brazier_pillar", CFrame.new(side * 12, 0, 0), 6)
 		K.brazier(fires, "column_brazier", CFrame.new(side * 27, 0, -18), 7)
-		K.brazier(fires, "wall_brazier", CFrame.new(side * 40, 0, -24) * CFrame.Angles(0, math.pi, 0), 8)
+		K.brazier(fires, "wall_brazier", CFrame.new(side * 40, 0, -WALL_BACK + 6) * CFrame.Angles(0, math.pi, 0), 8)
 	end
 
 	-- The podium: a broad round step of stone, and the rune pad on top.
@@ -186,9 +206,9 @@ function LobbyBuilder.build(): Hall
 	local lights = K.folder(map, "Lights")
 	lamp(lights, Vector3.new(0, 14, 12), Color3.fromRGB(255, 246, 236), 1.3, 30, Vector3.new(0, 3, 0))
 	lamp(lights, Vector3.new(-7, 6, 6), Color3.fromRGB(255, 170, 90), 0.8, 18)
-	lamp(lights, Vector3.new(0, 20, -20), Color3.fromRGB(255, 160, 90), 0.7, 40)
+	lamp(lights, Vector3.new(0, 20, -WALL_BACK + 10), Color3.fromRGB(255, 160, 90), 0.7, 40)
 	-- On the throne from the front, so it stands out of the dark behind the hero.
-	lamp(lights, Vector3.new(0, 9, -16), Color3.fromRGB(255, 180, 110), 1.2, 16)
+	lamp(lights, Vector3.new(0, 9 * THRONE, -WALL_BACK + 14), Color3.fromRGB(255, 180, 110), 1.2, 16 * THRONE)
 	-- Behind him, low: the golden rim of the design round his shoulders and hair.
 	lamp(lights, Vector3.new(0, 6, -4), Color3.fromRGB(255, 205, 150), 1.3, 12)
 
@@ -197,6 +217,11 @@ function LobbyBuilder.build(): Hall
 	Workspace:SetAttribute("ShowcaseAt", showcase)
 	Workspace:SetAttribute("MenuCamera", CFrame.lookAt(CAMERA, FOCUS))
 	Workspace:SetAttribute("MenuFocus", FOCUS)
+	Workspace:SetAttribute("PartyCamera", CFrame.lookAt(PARTY_CAMERA, PARTY_FOCUS))
+	for i, spot in FRIEND_SPOTS do
+		Workspace:SetAttribute("FriendSpot" .. i, spot)
+	end
+	Workspace:SetAttribute("FriendScale", FRIEND_SCALE)
 	return { map = map, showcase = showcase }
 end
 

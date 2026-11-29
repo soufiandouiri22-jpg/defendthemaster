@@ -356,6 +356,37 @@ def coin():
     save(rgba, "hud_coin.png")
 
 
+def party_tick():
+    """A ready party member's tick over his hero in the lobby (Lobby.Showcase): a green badge, lighter at the top, with
+    a cream check under a dark outline, as the HUD's crowns are drawn."""
+    n = 160
+    x, y = grid(n, n)
+    r = np.hypot(x - n / 2, y - n / 2)
+    d = r - (n / 2 - 10)
+    outline = 7
+    rgba = np.zeros(x.shape + (4,), np.float32)
+    t = np.clip(y / n, 0, 1)[..., None]
+    paint(rgba, np.ones_like(x), rgb(120, 214, 84) * (1 - t) + rgb(46, 150, 40) * t)
+    paint(rgba, band(r - (n / 2 - 20), 3) * coverage(d), rgb(160, 236, 120))
+    points = [(n * 0.27, n * 0.52), (n * 0.43, n * 0.68), (n * 0.74, n * 0.36)]
+
+    def stroke(dx, dy):
+        dist = np.full(x.shape, np.inf, np.float32)
+        for (ax, ay), (bx, by) in zip(points, points[1:]):
+            ex, ey = bx - ax, by - ay
+            px, py = x - dx - ax, y - dy - ay
+            s = np.clip((px * ex + py * ey) / (ex * ex + ey * ey), 0, 1)
+            dist = np.minimum(dist, np.hypot(px - ex * s, py - ey * s))
+        return dist - 9
+
+    check = stroke(0, 0)
+    paint(rgba, coverage(check - 5) * coverage(d), rgb(28, 74, 20))
+    paint(rgba, coverage(check), rgb(255, 250, 232))
+    paint(rgba, coverage(-d) * coverage(d - outline), rgb(20, 52, 14))
+    rgba[..., 3] = coverage(d - outline)
+    save(rgba, "party_tick.png")
+
+
 def edge_arrow():
     """The tips' arrow pointing at a goal (Tips.Path): a bold gold arrowhead pointing up
     with a dark outline, a lighter top half and a white gleam, as the HUD's gold."""
@@ -379,6 +410,11 @@ if __name__ == "__main__":
 
     if sys.argv[1:] == ["tutorial"]:
         edge_arrow()
+        sys.exit()
+    if sys.argv[1:] == ["party"]:
+        # The party leader's crown over his hero in the lobby, gold as the coin, and a ready member's tick.
+        team_crown("party_crown.png", rgb(255, 206, 70), rgb(214, 140, 28), rgb(255, 238, 160), rgb(58, 30, 8))
+        party_tick()
         sys.exit()
     crown()
     team_crown("hud_crown_blue.png", rgb(30, 146, 246), rgb(12, 108, 214), rgb(140, 206, 255), rgb(10, 22, 44))

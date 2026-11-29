@@ -4,12 +4,21 @@
 
 local AssetService = game:GetService("AssetService")
 local HttpService = game:GetService("HttpService")
+local PhysicsService = game:GetService("PhysicsService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Motion = require(ReplicatedStorage.Shared.Motion)
 
 local HeroLook = {}
+
+-- The heroes' collision group: they go through each other, as in League (owner, 2026-11-29: two heroes fighting
+-- pressed into each other climbed on each other and rose slowly into the air), and meet all else.
+HeroLook.Group = "Heroes"
+if not PhysicsService:IsCollisionGroupRegistered(HeroLook.Group) then
+	PhysicsService:RegisterCollisionGroup(HeroLook.Group)
+end
+PhysicsService:CollisionGroupSetCollidable(HeroLook.Group, HeroLook.Group, false)
 
 local BODY_COLOURS = { "HeadColor", "TorsoColor", "LeftArmColor", "RightArmColor", "LeftLegColor", "RightLegColor" }
 
@@ -457,6 +466,16 @@ function HeroLook.dress(character: Model, hero: string)
 		hold(character, look.Held)
 	end
 	arm(character, hero)
+	for _, part in character:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.CollisionGroup = HeroLook.Group
+		end
+	end
+	character.DescendantAdded:Connect(function(part)
+		if part:IsA("BasePart") then
+			part.CollisionGroup = HeroLook.Group
+		end
+	end)
 end
 
 return HeroLook

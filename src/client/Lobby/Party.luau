@@ -1,13 +1,15 @@
--- The party (design 10, Net.Party, server PartyService): the panel on the Play page with its leader (a crown), its
--- members and the empty places, where "+" invites. An invite goes to a player in this lobby, picked from a list, or
--- to a Roblox friend through Roblox's own invite (SocialService, which brings him into the party when he comes in).
--- An invite that comes in shows as a card to accept or decline. The leader starts the queue and may remove members;
--- a member may leave.
+-- The party (design 10, Net.Party, server PartyService): the panel on the Play page with its leader, its members and
+-- the empty places, where "+" invites. An invite goes to a player in this lobby, picked from a list, or to a Roblox
+-- friend through Roblox's own invite (SocialService, which brings him into the party when he comes in). An invite
+-- that comes in shows as a card to accept or decline. The leader starts the queue once every member says he is ready
+-- (Party.setReady), and may remove members; a member may leave. The panel says it in words (LEADER, READY, NOT READY);
+-- the crown and the ticks float over the heroes only (Lobby.Showcase; owner, 2026-11-29).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SocialService = game:GetService("SocialService")
 
+local Assets = require(ReplicatedStorage.Shared.Assets)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Ranks = require(ReplicatedStorage.Shared.Ranks)
 local UiSound = require(script.Parent.Parent.UiSound)
@@ -20,7 +22,14 @@ local C = UiStyle.Colors
 local W = Widgets.Colors
 local ROW = 124
 
-export type Member = { userId: number, name: string, level: number?, shown: number?, division: number? }
+export type Member = {
+	userId: number,
+	name: string,
+	level: number?,
+	shown: number?,
+	division: number?,
+	ready: boolean?,
+}
 export type State = { leader: number, members: { Member } }
 
 local state: State = { leader = 0, members = {} }
@@ -33,6 +42,69 @@ end
 
 function Party.isLeader(): boolean
 	return state.leader == 0 or state.leader == Players.LocalPlayer.UserId
+end
+
+-- Whether the player, a member under another's lead, said he is ready.
+function Party.ready(): boolean
+	for _, member in state.members do
+		if member.userId == Players.LocalPlayer.UserId then
+			return member.ready == true
+		end
+	end
+	return false
+end
+
+-- Whether every member but the leader is ready (a player alone always is).
+function Party.allReady(): boolean
+	if state.leader == 0 then
+		return true
+	end
+	for _, member in state.members do
+		if member.userId ~= state.leader and not member.ready then
+			return false
+		end
+	end
+	return true
+end
+
+function Party.setReady(on: boolean)
+	event:FireServer("Ready", on)
+end
+
+-- Tells the party the player dances emote `id` on his podium, or with nil that he stopped.
+function Party.emote(id: string?)
+	if event and state.leader ~= 0 then
+		event:FireServer("Emote", id or false)
+	end
+end
+
+-- Runs `callback` with a member's id and the emote he dances, nil when he stopped.
+local emoted = Instance.new("BindableEvent")
+function Party.onEmote(callback: (userId: number, id: string?) -> ()): RBXScriptConnection
+	return emoted.Event:Connect(callback)
+end
+
+-- A green round tick, `size` pixels.
+local function icon(parent: GuiObject, image: string, size: number, position: UDim2, anchor: Vector2?): ImageLabel
+	local label = Instance.new("ImageLabel")
+	label.BackgroundTransparency = 1
+	label.Image = image
+	label.ScaleType = Enum.ScaleType.Fit
+	label.Size = UDim2.fromOffset(size, size)
+	label.Position = position
+	label.AnchorPoint = anchor or Vector2.zero
+	label.Parent = parent
+	return label
+end
+
+-- A ready member's green tick, `size` pixels wide.
+function Party.tick(parent: GuiObject, size: number, position: UDim2, anchor: Vector2?): ImageLabel
+	return icon(parent, Assets.PartyTick, size, position, anchor)
+end
+
+-- The leader's gold crown, `size` pixels wide.
+function Party.crown(parent: GuiObject, size: number, position: UDim2, anchor: Vector2?): ImageLabel
+	return icon(parent, Assets.PartyCrown, size, position, anchor)
 end
 
 function Party.onChanged(callback: () -> ()): RBXScriptConnection
@@ -230,8 +302,16 @@ function Party.build(page: Frame, api: any)
 				local isLeader = member.userId == leaderId
 				local tag = if isLeader
 					then "LEADER"
+					elseif member.ready then "READY"
+					elseif state.leader ~= 0 then "NOT READY"
 					else (if member.shown then string.upper(Ranks.label(member.shown, member.division)) else "")
-				local sub = Widgets.label(row, tag, 22, if isLeader then C.GoldDark else W.Muted, "Left")
+				local sub = Widgets.label(
+					row,
+					tag,
+					22,
+					if isLeader then C.GoldDark elseif member.ready then W.Good else W.Muted,
+					"Left"
+				)
 				sub.Size = UDim2.new(1, -124, 0, 28)
 				sub.Position = UDim2.fromOffset(116, 62)
 				if
@@ -286,6 +366,8 @@ function Party.build(page: Frame, api: any)
 			changed:Fire()
 		elseif kind == "Invited" then
 			invitation(api.gui, payload.from, payload.name)
+		elseif kind == "Emote" then
+			emoted:Fire(payload.from, payload.id or nil)
 		elseif kind == "Notice" then
 			api.notice(payload, bad)
 		end

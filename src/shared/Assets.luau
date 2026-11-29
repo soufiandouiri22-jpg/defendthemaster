@@ -34,6 +34,10 @@ return {
 	TutorialEdgeArrow = "rbxassetid://92633877175141",
 	HudCrown = "rbxassetid://101598854323035",
 	HudCoin = "rbxassetid://127769238687652",
+	-- Over a party's heroes in the lobby (Lobby.Showcase): the leader's gold crown and a ready member's tick
+	-- (Tools/ui_textures.py party).
+	PartyCrown = "rbxassetid://123206691893801",
+	PartyTick = "rbxassetid://101628083735213",
 	-- The menu's icons (one GenerateImage sheet in design 13's look, Art/Icons/concepts/menu_icons_sheet.jpg, cut by
 	-- Tools/cut_icons.py into Art/Icons/Menu): the back arrow, the settings gear, the pass's double-XP potion, the
 	-- ladder's trophy and the padlock of what is locked.

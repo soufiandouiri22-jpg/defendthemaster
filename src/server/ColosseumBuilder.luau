@@ -13,6 +13,7 @@ local Workspace = game:GetService("Workspace")
 
 local Assets = require(game:GetService("ReplicatedStorage").Shared.Assets)
 local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
+local HeroLook = require(script.Parent.HeroLook)
 
 local ColosseumBuilder = {}
 
@@ -41,7 +42,8 @@ local SEATED_ROOT = 1.1
 -- The pad model's height, and its top as a fraction of that.
 local PAD_HEIGHT, PAD_TOP = 2.2, 0.915
 -- The Masters' collision group (MasterService puts them in it), and the group, also a pathfinding label, of the walls
--- only they meet: everything else, heroes and minions, their rays and their paths, goes through.
+-- only they meet: everything else, heroes (their own group, HeroLook) and minions, their rays and their paths, goes
+-- through.
 local MASTER, MASTER_BLOCK = "Master", "MasterBlock"
 if not PhysicsService:IsCollisionGroupRegistered(MASTER) then
 	PhysicsService:RegisterCollisionGroup(MASTER)
@@ -50,6 +52,10 @@ if not PhysicsService:IsCollisionGroupRegistered(MASTER_BLOCK) then
 	PhysicsService:RegisterCollisionGroup(MASTER_BLOCK)
 end
 PhysicsService:CollisionGroupSetCollidable(MASTER_BLOCK, "Default", false)
+if not PhysicsService:IsCollisionGroupRegistered(HeroLook.Group) then
+	PhysicsService:RegisterCollisionGroup(HeroLook.Group)
+end
+PhysicsService:CollisionGroupSetCollidable(MASTER_BLOCK, HeroLook.Group, false)
 
 local LIGHT = Config.Lighting.Presets[Config.Lighting.Preset]
 

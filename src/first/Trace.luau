@@ -3,7 +3,7 @@
 -- Net.Trace is there and then goes over every SEND seconds, stamped with the server's clock. On its own it marks the
 -- client's errors and warnings, the screen and device, every click on a free mouse (where it went), the mouse's
 -- behaviour as it changes, every STATS seconds the frame rate, ping and memory and what the memory is spent on (Memory),
--- and every other time what the world and this player's screens hold.
+-- every other time what the world and this player's screens hold, and every frame the screen stood still (HITCH).
 
 local GuiService = game:GetService("GuiService")
 local LogService = game:GetService("LogService")
@@ -24,11 +24,17 @@ local Trace = {}
 local SEND, BATCH, MOST = 1, 40, 3000
 -- How often the frame rate, ping and memory are marked, and how many warnings and clicks are marked at most.
 local STATS, WARNINGS, CLICKS = 30, 200, 400
+-- A frame longer than HITCH seconds, the screen standing still, is marked ("client.hitch") with what was marked in the
+-- RECENT seconds before it and the memory then; at most every HITCH_GAP seconds, HITCHES times in all (owner,
+-- 2026-11-29: the picture stood still while the sound went on).
+local HITCH, RECENT, HITCH_GAP, HITCHES = 0.25, 2, 3, 150
 
 local START = os.clock()
 local queue: { any } = {}
 local marked = 0
 local started = false
+-- The last kinds marked, and when (os.clock), for what went before a hitch.
+local recent: { { at: number, kind: string } } = {}
 
 local function now(): number
 	local ok, time = pcall(Workspace.GetServerTimeNow, Workspace)
@@ -43,6 +49,10 @@ function Trace.mark(kind: string, data: { [string]: any }?)
 	end
 	marked += 1
 	table.insert(queue, { t = now(), c = math.floor((os.clock() - START) * 1000) / 1000, k = kind, d = data })
+	table.insert(recent, { at = os.clock(), kind = kind })
+	if #recent > 12 then
+		table.remove(recent, 1)
+	end
 end
 
 -- The path of `item` from its ScreenGui down, for the log.
@@ -126,8 +136,27 @@ function Trace.start()
 	task.spawn(function()
 		local frames = 0
 		local since = os.clock()
+		local last, hitchAt, hitches = os.clock(), -math.huge, 0
 		RunService.RenderStepped:Connect(function()
 			frames += 1
+			local clock = os.clock()
+			local frame = clock - last
+			last = clock
+			if frame >= HITCH and clock - hitchAt >= HITCH_GAP and hitches < HITCHES then
+				hitchAt, hitches = clock, hitches + 1
+				local before = {}
+				for _, entry in recent do
+					if clock - frame - entry.at <= RECENT then
+						table.insert(before, entry.kind)
+					end
+				end
+				Trace.mark("client.hitch", {
+					ms = math.round(frame * 1000),
+					lua = math.round(gcinfo() / 1024),
+					memory = math.floor(Stats:GetTotalMemoryUsageMb()),
+					before = if #before > 0 then table.concat(before, " ") else nil,
+				})
+			end
 		end)
 		local round = 0
 		while true do

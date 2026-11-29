@@ -5,6 +5,8 @@
 -- sent to it first. After a match the party comes back together (its ids in the TeleportData, MatchEnd): the first
 -- lobby server one of them comes into is the party's home (the MemoryStore hash map "PartyHome") and whoever comes into
 -- another is sent there. When the leader leaves, the longest member leads. Any change takes the party out of the queue (QueueService).
+-- Its members say they are ready ("Ready"), and the leader queues it only once all are (QueueService's `unready`);
+-- anyone coming or going makes them all unready again. The emote a member dances on his podium goes to the others.
 
 local MemoryStoreService = game:GetService("MemoryStoreService")
 local Players = game:GetService("Players")
@@ -13,6 +15,8 @@ local TeleportService = game:GetService("TeleportService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Places = require(ReplicatedStorage.Shared.Places)
+local Profile = require(ReplicatedStorage.Shared.Profile)
+local ProfileService = require(script.Parent.Parent.ProfileService)
 local Remote = require(script.Parent.Parent.Remote)
 
 local PartyService = {}
@@ -26,6 +30,8 @@ local parties: { [number]: { number } } = {}
 local leaderOf: { [number]: number } = {}
 -- invites[target][from] = when it runs out.
 local invites: { [number]: { [number]: number } } = {}
+-- The members who said they are ready, by their ids.
+local ready: { [number]: boolean } = {}
 local changed: { (leader: number) -> () } = {}
 local event: RemoteEvent
 
@@ -51,6 +57,17 @@ function PartyService.isLeader(player: Player): boolean
 	return leader == nil or leader == player.UserId
 end
 
+-- The first member of `player`'s party but its leader who is not ready, nil when all are.
+function PartyService.unready(player: Player): Player?
+	local leader, members = PartyService.partyOf(player)
+	for _, member in members do
+		if member.UserId ~= leader and not ready[member.UserId] then
+			return member
+		end
+	end
+	return nil
+end
+
 -- Runs `callback` with a party's leader id whenever that party changes.
 function PartyService.onChanged(callback: (leader: number) -> ())
 	table.insert(changed, callback)
@@ -66,12 +83,14 @@ local function describe(leader: number): any
 			level = p and p:GetAttribute("AccountLevel"),
 			shown = p and p:GetAttribute("RankShown"),
 			division = p and p:GetAttribute("RankDivision"),
+			ready = ready[id] == true,
 		})
 	end
 	return { leader = if parties[leader] then leader else 0, members = members }
 end
 
-local function broadcast(leader: number)
+-- Sends the party `leader` leads to its members.
+local function tell(leader: number)
 	local state = describe(leader)
 	for _, id in parties[leader] or { leader } do
 		local p = playerOf(id)
@@ -79,6 +98,16 @@ local function broadcast(leader: number)
 			event:FireClient(p, "State", state)
 		end
 	end
+end
+
+local function unreadyAll(leader: number)
+	for _, id in parties[leader] or { leader } do
+		ready[id] = nil
+	end
+end
+
+local function broadcast(leader: number)
+	tell(leader)
 	for _, callback in changed do
 		task.spawn(callback, leader)
 	end
@@ -97,6 +126,7 @@ local function leave(userId: number)
 		return
 	end
 	local members = parties[leader]
+	unreadyAll(leader)
 	leaderOf[userId] = nil
 	local index = table.find(members, userId)
 	if index then
@@ -143,6 +173,7 @@ local function join(userId: number, leader: number): boolean
 		return false
 	end
 	leave(userId)
+	unreadyAll(leader)
 	parties[leader] = members
 	leaderOf[leader] = leader
 	table.insert(members, userId)
@@ -210,6 +241,27 @@ local function kick(player: Player, targetId: any)
 	if leaderOf[player.UserId] == player.UserId and leaderOf[targetId] == player.UserId then
 		leave(targetId)
 		notice(playerOf(targetId), "You were removed from the party.", true)
+	end
+end
+
+-- `player` dances emote `id` on his podium (false when he stopped): the rest of his party see it on theirs
+-- (Lobby.Showcase), an emote he owns only.
+local function emote(player: Player, id: any)
+	local leader = leaderOf[player.UserId]
+	if not leader then
+		return
+	end
+	if id ~= false then
+		local data = ProfileService.get(player)
+		if typeof(id) ~= "string" or not data or not Profile.hasEmote(data, id) then
+			return
+		end
+	end
+	for _, memberId in parties[leader] or {} do
+		local member = playerOf(memberId)
+		if member and member ~= player then
+			event:FireClient(member, "Emote", { from = player.UserId, id = id })
+		end
 	end
 end
 
@@ -288,6 +340,14 @@ function PartyService.start()
 			leave(player.UserId)
 		elseif action == "Kick" then
 			kick(player, value)
+		elseif action == "Emote" then
+			emote(player, value)
+		elseif action == "Ready" then
+			local leader = leaderOf[player.UserId]
+			if leader and leader ~= player.UserId then
+				ready[player.UserId] = value == true or nil
+				tell(leader)
+			end
 		end
 	end)
 	Players.PlayerAdded:Connect(function(player)
@@ -296,6 +356,7 @@ function PartyService.start()
 	Players.PlayerRemoving:Connect(function(player)
 		leave(player.UserId)
 		invites[player.UserId] = nil
+		ready[player.UserId] = nil
 	end)
 	-- A member's rank or level changes (his profile loads): his party sees it.
 	Players.PlayerAdded:Connect(function(player)

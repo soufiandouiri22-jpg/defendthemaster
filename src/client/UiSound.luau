@@ -90,6 +90,9 @@ local CUES: { [string]: Cue } = {
 	TransformSwirl = { asset = Assets.MagicExit, start = 0.15, length = 1.85, gain = 0.9 },
 	TransformBoom = { asset = Assets.FightBoom, start = 0, gain = 1.5 },
 	TransformShimmer = { asset = Assets.FallingShimmer, start = 0.4, length = 2.5, gain = 1.1 },
+	-- A party member coming onto his podium: the light swelling as his beam comes down, and his landing in it.
+	FriendArrive = { asset = Assets.MagicGlow, start = 0, length = 1.2, gain = 1.3 },
+	FriendLand = { asset = Assets.PowerClunk, start = 0, length = 0.3, gain = 0.5 },
 
 	-- A boost: taken by the enemy, fading.
 	BoostEnemy = { asset = Assets.EvilBell, start = 0.5, length = 3, gain = 1.35 },

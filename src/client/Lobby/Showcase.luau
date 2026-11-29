@@ -3,7 +3,11 @@
 -- pose (Config.Heroes[hero].Showcase.Motion, through Shared.Motion) with his aura round him: wisps of his colour
 -- rising, embers, and a glow on the podium. Over the glow the pad lights up as the spawn pads do in a match (PadView):
 -- a rune circle turning slowly, a soft light and motes drifting up, in the hero's aura colour. The camera stands
--- still where the hall says (the Workspace attribute "MenuCamera"), breathing a little.
+-- still where the hall says (the Workspace attribute "MenuCamera"), breathing a little. The other members of his party
+-- stand on smaller podiums behind him, each tagged with his name, and the camera eases back for them (syncParty).
+-- They see each other dance and transform as in Fortnite's lobby (owner, 2026-11-29): a member's emote plays on his
+-- podium with its song muffled under the player's own, and his transformation plays there without the screen flash,
+-- camera move or title, its sounds softer (FRIEND_SOUND).
 --
 -- Until the player has chosen his hero (his favourite is still empty) his own Roblox avatar stands there instead
 -- (ShowcaseService's Avatars), idling, and the welcome screen (Lobby.Welcome) lets him pick one: the camera moves the
@@ -25,6 +29,7 @@ local Emote = require(ReplicatedStorage.Shared.Emote)
 local EmoteSong = require(script.Parent.Parent.EmoteSong)
 local HeroSounds = require(script.Parent.Parent.HeroSounds)
 local LightningEffects = require(script.Parent.Parent.LightningEffects)
+local Party = require(script.Parent.Party)
 local Motion = require(ReplicatedStorage.Shared.Motion)
 local Profile = require(ReplicatedStorage.Shared.Profile)
 local ProfileClient = require(script.Parent.Parent.ProfileClient)
@@ -66,17 +71,19 @@ type Entry = {
 	update: ((dt: number) -> ())?,
 	-- The emote he dances (Showcase.dance).
 	dance: Emote.Dance?,
+	-- Where he stands turned `turn` degrees, on a party member's podium; on the player's own without.
+	stand: ((turn: number) -> CFrame)?,
 }
 
 local current: Entry? = nil
--- The dance on the podium whose song plays, and that song (EmoteSong).
-local sung: Emote.Dance? = nil
-local song: EmoteSong.Song? = nil
+-- The songs of the dances on the podiums, one for each emote danced (EmoteSong): muffled while only a party member
+-- dances it.
+local songs: { [string]: { song: EmoteSong.Song?, muffled: boolean } } = {}
 local wanted = ""
 local busy = false
 local holding = false
 local pending: Profile.Data? = nil
-local plate: { runes: ImageLabel, light: PointLight, motes: ParticleEmitter }? = nil
+local plate: Plate? = nil
 local runeTurn = Instance.new("NumberValue")
 runeTurn.Value = RUNE_TURN
 
@@ -121,60 +128,70 @@ local function glows(hero: string): boolean
 	local showcase = settings and settings.Showcase
 	return not (showcase and showcase.Aura == false)
 end
--- The podium pad's rune circle, light and motes, made once and coloured `colour`.
-local function lightPlate(at: CFrame, colour: Color3)
-	if not plate then
-		local disc = Instance.new("Part")
-		disc.Name = "PodiumRunes"
-		disc.Anchored = true
-		disc.CanCollide = false
-		disc.CanQuery = false
-		disc.CanTouch = false
-		disc.CastShadow = false
-		disc.Transparency = 1
-		disc.Size = Vector3.new(RUNE_WIDTH, 0.05, RUNE_WIDTH)
-		disc.CFrame = at * CFrame.new(0, 0.11, 0)
-		local surface = Instance.new("SurfaceGui")
-		surface.Face = Enum.NormalId.Top
-		surface.LightInfluence = 0
-		surface.Brightness = 2
-		surface.CanvasSize = Vector2.new(512, 512)
-		surface.Parent = disc
-		local runes = Instance.new("ImageLabel")
-		runes.BackgroundTransparency = 1
-		runes.Size = UDim2.fromScale(1, 1)
-		runes.Image = Assets.PadRunes
-		runes.ImageTransparency = 0.1
-		runes.Parent = surface
-		local light = Instance.new("PointLight")
-		light.Range = 14
-		light.Brightness = 1.2
-		light.Parent = disc
-		local motes = Instance.new("ParticleEmitter")
-		motes.LightEmission = 1
-		motes.LightInfluence = 0
-		motes.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.22), NumberSequenceKeypoint.new(1, 0) })
-		motes.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(0.15, 0),
-			NumberSequenceKeypoint.new(1, 1),
-		})
-		motes.EmissionDirection = Enum.NormalId.Top
-		motes.Shape = Enum.ParticleEmitterShape.Disc
-		motes.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
-		motes.Rate = 5
-		motes.Lifetime = NumberRange.new(2.5, 4)
-		motes.Speed = NumberRange.new(1.5, 3)
-		motes.Acceleration = Vector3.new(0, 0.6, 0)
-		motes.Parent = disc
-		disc.Parent = Workspace
-		plate = { runes = runes, light = light, motes = motes }
-	end
-	local p = plate :: { runes: ImageLabel, light: PointLight, motes: ParticleEmitter }
+type Plate = { disc: Part, runes: ImageLabel, light: PointLight, motes: ParticleEmitter }
+
+-- A pad's rune circle, light and motes on the pad's top `at`, `scale` the podium's size, in `parent`.
+local function newPlate(parent: Instance, at: CFrame, scale: number): Plate
+	local disc = Instance.new("Part")
+	disc.Name = "PodiumRunes"
+	disc.Anchored = true
+	disc.CanCollide = false
+	disc.CanQuery = false
+	disc.CanTouch = false
+	disc.CastShadow = false
+	disc.Transparency = 1
+	disc.Size = Vector3.new(RUNE_WIDTH * scale, 0.05, RUNE_WIDTH * scale)
+	disc.CFrame = at * CFrame.new(0, 0.11, 0)
+	local surface = Instance.new("SurfaceGui")
+	surface.Face = Enum.NormalId.Top
+	surface.LightInfluence = 0
+	surface.Brightness = 2
+	surface.CanvasSize = Vector2.new(512, 512)
+	surface.Parent = disc
+	local runes = Instance.new("ImageLabel")
+	runes.BackgroundTransparency = 1
+	runes.Size = UDim2.fromScale(1, 1)
+	runes.Image = Assets.PadRunes
+	runes.ImageTransparency = 0.1
+	runes.Parent = surface
+	local light = Instance.new("PointLight")
+	light.Range = 14 * scale
+	light.Brightness = 1.2
+	light.Parent = disc
+	local motes = Instance.new("ParticleEmitter")
+	motes.LightEmission = 1
+	motes.LightInfluence = 0
+	motes.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.22), NumberSequenceKeypoint.new(1, 0) })
+	motes.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.15, 0),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	motes.EmissionDirection = Enum.NormalId.Top
+	motes.Shape = Enum.ParticleEmitterShape.Disc
+	motes.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	motes.Rate = 5
+	motes.Lifetime = NumberRange.new(2.5, 4)
+	motes.Speed = NumberRange.new(1.5, 3)
+	motes.Acceleration = Vector3.new(0, 0.6, 0)
+	motes.Parent = disc
+	disc.Parent = parent
+	return { disc = disc, runes = runes, light = light, motes = motes }
+end
+
+local function colourPlate(p: Plate, colour: Color3)
 	local soft = colour:Lerp(WHITE, 0.3)
 	p.runes.ImageColor3 = soft
 	p.light.Color = soft
 	p.motes.Color = ColorSequence.new(WHITE, soft)
+end
+
+-- The podium pad's rune circle, light and motes, made once and coloured `colour`.
+local function lightPlate(at: CFrame, colour: Color3)
+	if not plate then
+		plate = newPlate(Workspace, at, 1)
+	end
+	colourPlate(plate :: Plate, colour)
 end
 
 -- Whether `hero`'s aura burns (Showcase.Fire): hotter flames under dark smoke, where his colour alone would melt into
@@ -192,7 +209,8 @@ local function dusty(hero: string): boolean
 	return showcase ~= nil and showcase.Dust == true
 end
 
-local function aura(model: Model, colour: Color3, at: CFrame, fire: boolean, dust: boolean?)
+-- `model`'s aura on the pad's top `at`, its glow `scale` the podium's.
+local function aura(model: Model, colour: Color3, at: CFrame, fire: boolean, dust: boolean?, scale: number?)
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not root then
 		return
@@ -309,7 +327,7 @@ local function aura(model: Model, colour: Color3, at: CFrame, fire: boolean, dus
 	glow.CanTouch = false
 	glow.CastShadow = false
 	glow.Shape = Enum.PartType.Cylinder
-	glow.Size = Vector3.new(0.05, 4.6, 4.6)
+	glow.Size = Vector3.new(0.05, 4.6 * (scale or 1), 4.6 * (scale or 1))
 	glow.CFrame = at * CFrame.new(0, 0.03, 0) * CFrame.Angles(0, 0, math.rad(90))
 	glow.Material = if dark or dust then Enum.Material.SmoothPlastic else Enum.Material.Neon
 	glow.Color = colour
@@ -317,8 +335,9 @@ local function aura(model: Model, colour: Color3, at: CFrame, fire: boolean, dus
 	glow.Parent = model
 end
 
--- The server's model of `hero` (or of the player's avatar), waiting for it when it is not there yet.
-local function source(hero: string): Model?
+-- The server's model of `hero` (or of the avatar of the player, or of `userId`), waiting for it when it is not there
+-- yet.
+local function source(hero: string, userId: number?): Model?
 	local folder = ReplicatedStorage:WaitForChild("Showcase", 30)
 	if not folder then
 		return nil
@@ -326,7 +345,7 @@ local function source(hero: string): Model?
 	local model: Model? = nil
 	if hero == Showcase.Avatar then
 		local avatars = folder:WaitForChild("Avatars", 30)
-		model = avatars and avatars:WaitForChild(tostring(Players.LocalPlayer.UserId), 30) :: Model?
+		model = avatars and avatars:WaitForChild(tostring(userId or Players.LocalPlayer.UserId), 30) :: Model?
 	else
 		model = folder:WaitForChild(hero, 30) :: Model?
 	end
@@ -371,9 +390,15 @@ local function standing(model: Model, turn: number, offset: Vector3?): CFrame
 		* CFrame.Angles(0, math.pi + math.rad(turn), 0)
 end
 
--- A copy of `hero`'s model standing on the podium, not yet in the world; `entering` as he begins his entrance.
-local function make(hero: string, entering: boolean?): Entry?
-	local model = source(hero)
+-- A copy of `hero`'s model standing on the podium, not yet in the world; `entering` as he begins his entrance. On a
+-- party member's podium (`userId`'s), where `place` puts him.
+local function make(
+	hero: string,
+	entering: boolean?,
+	userId: number?,
+	place: ((model: Model, turn: number) -> CFrame)?
+): Entry?
+	local model = source(hero, userId)
 	if not model then
 		return nil
 	end
@@ -381,9 +406,16 @@ local function make(hero: string, entering: boolean?): Entry?
 	-- they have would stand there grey: his own start loading as he is chosen, during the transformation's charge.
 	task.spawn(pcall, ContentProvider.PreloadAsync, ContentProvider, { model })
 	local copy = model:Clone()
-	local pivot = standing(copy, turnOf(hero, entering))
+	local turn = turnOf(hero, entering)
+	local pivot = if place then place(copy, turn) else standing(copy, turn)
 	copy:PivotTo(pivot)
-	return { hero = hero, model = copy, motion = nil, pivot = pivot }
+	local entry: Entry = { hero = hero, model = copy, motion = nil, pivot = pivot }
+	if place then
+		entry.stand = function(t: number)
+			return place(copy, t)
+		end
+	end
+	return entry
 end
 
 -- Puts `entry` in the world and starts his pose: a hero's showcase pose, the avatar's standard idle. With an entrance
@@ -454,8 +486,9 @@ end
 
 -- Plays `entry`'s entrance (at its `Speed`): its clip from `From` up to `Until`, then he keeps that frame,
 -- breathing, or steps into his pose, turning as he steps to the way it faces. It sounds as its pack has it (the
--- Entrances sounds, Tools/hero_sounds.py), his steps his own pack's, as loud as the player's own hero.
-local function playEntrance(entry: Entry)
+-- Entrances sounds, Tools/hero_sounds.py), his steps his own pack's, as loud as the player's own hero; a party
+-- member's (`friend`) as softly as another's.
+local function playEntrance(entry: Entry, friend: boolean?)
 	local settings = Config.Heroes[entry.hero]
 	local enter = entrance(entry.hero)
 	local motion = entry.motion
@@ -468,7 +501,7 @@ local function playEntrance(entry: Entry)
 		local feet = HeroSounds.bank(settings.Pack)
 		motion.cues = { [enter.Motion] = cues }
 		motion.onCue = function(cue)
-			HeroSounds.cue(entry.model, sounds, cue, true, feet)
+			HeroSounds.cue(entry.model, sounds, cue, not friend, feet)
 		end
 	end
 	motion:play(enter.Motion, enter.Speed or 1, enter.From, true, true)
@@ -504,7 +537,8 @@ local function playEntrance(entry: Entry)
 		end
 		stepping += dt
 		local t = math.clamp(stepping / (left + right), 0, 1)
-		entry.pivot = standing(entry.model, from + (to - from) * t * t * (3 - 2 * t))
+		local turn = from + (to - from) * t * t * (3 - 2 * t)
+		entry.pivot = if entry.stand then entry.stand(turn) else standing(entry.model, turn)
 		entry.model:PivotTo(entry.pivot)
 		if t >= 1 then
 			entry.update = nil
@@ -540,6 +574,7 @@ function Showcase.dance(id: string?): boolean
 		entry.dance = nil
 		if not id then
 			rest(entry)
+			Party.emote(nil)
 			return false
 		end
 	end
@@ -547,6 +582,7 @@ function Showcase.dance(id: string?): boolean
 		return false
 	end
 	entry.dance = Emote.dance(entry.motion, id)
+	Party.emote(if entry.dance then id else nil)
 	return entry.dance ~= nil
 end
 
@@ -722,55 +758,100 @@ local function title(hero: string, colour: Color3): ScreenGui
 	return gui
 end
 
--- Turns whoever stands on the podium into `hero`, and returns when the hero stands there (about four seconds).
-function Showcase.transform(hero: string)
-	busy = true
-	wanted = hero
-	local at = podium()
+-- A transformation on a podium into `hero`, from `before` (nobody with nil) to `after`, on the pad's top `at`, with
+-- its `plate` and rune `turn`, its effects `scale` as big. The player's own (`mine`) flashes the screen, moves and
+-- shakes the camera and names him; a party member's plays on his podium only, as loud as FRIEND_SOUND of it. `put` is
+-- told who stands there now (nil while nobody does); once `over` gives true it stops where it is.
+type Stage = {
+	hero: string,
+	at: CFrame,
+	before: Entry?,
+	after: Entry,
+	plate: Plate?,
+	turn: NumberValue,
+	mine: boolean,
+	scale: number,
+	put: (entry: Entry?) -> (),
+	over: (() -> boolean)?,
+}
+
+-- How loud a party member's transformation is to the others: heard, but under their own (owner, 2026-11-29).
+local FRIEND_SOUND = 0.35
+
+local function morph(s: Stage)
+	local hero, at, before, after, p, mine, k = s.hero, s.at, s.before, s.after, s.plate, s.mine, s.scale
+	local loud = if mine then 1 else FRIEND_SOUND
 	local colour = colourOf(hero)
 	local bright = colour:Lerp(WHITE, 0.45)
-	local before = current
-	local after = make(hero, true)
-	if not after then
-		busy = false
-		Showcase.show(hero)
-		return
-	end
 	local fx = Instance.new("Folder")
 	fx.Name = "TransformFx"
 	fx.Parent = Workspace
 	local chest = at * CFrame.new(0, 2.8, 0)
-	local p = plate
+	local calm = p and { range = p.light.Range, brightness = p.light.Brightness }
+	local function tintPlate(c: Color3)
+		if mine then
+			lightPlate(at, c)
+		elseif p then
+			colourPlate(p, c)
+		end
+	end
 
 	-- The flash over the screen, white then in his colour.
-	local screen = UiStyle.screen("TransformFlash", Players.LocalPlayer:WaitForChild("PlayerGui"), 39)
-	local flash = UiStyle.frame(screen, UDim2.fromScale(1, 1))
-	flash.BackgroundColor3 = WHITE
-	flash.BackgroundTransparency = 1
-	local tint = UiStyle.frame(screen, UDim2.fromScale(1, 1))
-	tint.BackgroundColor3 = colour
-	tint.BackgroundTransparency = 1
-	local edges = Instance.new("UIGradient")
-	edges.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0),
-		NumberSequenceKeypoint.new(0.3, 0.9),
-		NumberSequenceKeypoint.new(0.7, 0.9),
-		NumberSequenceKeypoint.new(1, 0),
-	})
-	edges.Parent = tint
+	local screen: ScreenGui? = nil
+	local flash: Frame? = nil
+	local tint: Frame? = nil
+	if mine then
+		local gui = UiStyle.screen("TransformFlash", Players.LocalPlayer:WaitForChild("PlayerGui"), 39)
+		local white = UiStyle.frame(gui, UDim2.fromScale(1, 1))
+		white.BackgroundColor3 = WHITE
+		white.BackgroundTransparency = 1
+		local tinted = UiStyle.frame(gui, UDim2.fromScale(1, 1))
+		tinted.BackgroundColor3 = colour
+		tinted.BackgroundTransparency = 1
+		local edges = Instance.new("UIGradient")
+		edges.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0),
+			NumberSequenceKeypoint.new(0.3, 0.9),
+			NumberSequenceKeypoint.new(0.7, 0.9),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		edges.Parent = tinted
+		screen, flash, tint = gui, white, tinted
+	end
+
+	local links: { RBXScriptConnection } = {}
+	-- Whether it was stopped (`over`), everything of it cleared away.
+	local function stopped(): boolean
+		if not (s.over and s.over()) then
+			return false
+		end
+		for _, link in links do
+			link:Disconnect()
+		end
+		fx:Destroy()
+		if screen then
+			screen:Destroy()
+		end
+		after.model:Destroy()
+		return true
+	end
 
 	-- 1. The charge: the runes race in his colour, the light swells, motes stream up, the avatar glows and rises
 	-- spinning in a vortex while light is pulled into him and a pillar of light grows round him.
-	UiSound.play("TransformCharge", 1)
-	Showcase.view(0.5, 35, CHARGE, 3.5)
-	tween(runeTurn, CHARGE, { Value = 720 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	UiSound.play("TransformCharge", loud)
+	if mine then
+		Showcase.view(0.5, 35, CHARGE, 3.5)
+	end
+	tween(s.turn, CHARGE, { Value = 720 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 	if p then
-		lightPlate(at, bright)
-		tween(p.light, CHARGE, { Brightness = 8, Range = 26 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		tintPlate(bright)
+		tween(p.light, CHARGE, { Brightness = 8, Range = 26 * k }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 		tween(p.motes, CHARGE * 0.6, { Rate = 90 })
 		p.motes.Speed = NumberRange.new(4, 8)
 	end
-	tween(tint, CHARGE, { BackgroundTransparency = 0.72 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	if tint then
+		tween(tint, CHARGE, { BackgroundTransparency = 0.72 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	end
 
 	local glow: Highlight? = nil
 	if before then
@@ -822,7 +903,7 @@ function Showcase.transform(hero: string)
 		})
 	end
 
-	local well = glowPart(fx, Enum.PartType.Ball, Vector3.one * 10, chest, colour)
+	local well = glowPart(fx, Enum.PartType.Ball, Vector3.one * 10 * k, chest, colour)
 	local gather = sparkles(well, bright)
 	gather.Shape = Enum.ParticleEmitterShape.Sphere
 	gather.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
@@ -842,7 +923,7 @@ function Showcase.transform(hero: string)
 		TweenService:Create(core, grow, { Size = Vector3.new(60, 1.1, 1.1), Transparency = 0.25 }):Play()
 	end)
 	task.delay(CHARGE * 0.3, function()
-		UiSound.play("TransformSwirl", 1)
+		UiSound.play("TransformSwirl", loud)
 	end)
 
 	-- The rise, the spin and the vortex, every frame until the blast.
@@ -856,23 +937,29 @@ function Showcase.transform(hero: string)
 			local lift = RISE * (1 - (1 - t) ^ 2)
 			spin += dt * (1 + 16 * t * t)
 			before.model:PivotTo(before.pivot * CFrame.new(0, lift, 0) * CFrame.Angles(0, spin, 0))
-			shake = math.max(shake, 0.12 * t)
+			if mine then
+				shake = math.max(shake, 0.12 * t)
+			end
 		end
 		angle += dt * (3 + 14 * t)
 		local radius = 3.4 - 1.8 * t
 		spinner.CFrame = chest * CFrame.Angles(0, angle, 0)
-		for i, s in strands do
-			local a = s.phase
-			local y = s.height + math.sin(angle * 0.6 + i) * 0.9
+		for i, strand in strands do
+			local a = strand.phase
+			local y = strand.height + math.sin(angle * 0.6 + i) * 0.9
 			local where = Vector3.new(math.cos(a) * radius, y, math.sin(a) * radius)
-			s.low.Position = where - Vector3.new(0, 0.09, 0)
-			s.high.Position = where + Vector3.new(0, 0.09, 0)
+			strand.low.Position = where - Vector3.new(0, 0.09, 0)
+			strand.high.Position = where + Vector3.new(0, 0.09, 0)
 		end
 	end)
+	table.insert(links, frame)
 
 	-- The avatar crumbles away from his feet up, the last part of the charge.
 	local crumble = CHARGE * 0.35
 	task.wait(CHARGE - crumble)
+	if stopped() then
+		return
+	end
 	if before then
 		local parts = {}
 		for _, d in before.model:GetDescendants() do
@@ -901,21 +988,29 @@ function Showcase.transform(hero: string)
 				end
 			end
 			task.wait(step)
+			if stopped() then
+				return
+			end
 		end
 	else
 		task.wait(crumble)
+		if stopped() then
+			return
+		end
 	end
 
 	-- 2. The blast: a white flash, a boom, the camera shaking, a burst of sparks, a sphere of light and a shockwave
 	-- racing over the floor; the avatar is gone and the hero hangs in the air as a white silhouette.
 	charging = false
-	UiSound.play("TransformBoom", 1)
-	Showcase.shake(1)
-	flash.BackgroundTransparency = 0
-	tween(flash, 0.7, { BackgroundTransparency = 1 })
-	tween(tint, 1.1, { BackgroundTransparency = 1 })
-	for _, s in strands do
-		s.trail.Enabled = false
+	UiSound.play("TransformBoom", loud)
+	if flash and tint then
+		Showcase.shake(1)
+		flash.BackgroundTransparency = 0
+		tween(flash, 0.7, { BackgroundTransparency = 1 })
+		tween(tint, 1.1, { BackgroundTransparency = 1 })
+	end
+	for _, strand in strands do
+		strand.trail.Enabled = false
 	end
 	gather.Rate = 0
 	if glow then
@@ -924,11 +1019,11 @@ function Showcase.transform(hero: string)
 	if before then
 		before.model:Destroy()
 	end
-	current = nil
+	s.put(nil)
 
-	local sphere = glowPart(fx, Enum.PartType.Ball, Vector3.one * 2, chest, WHITE)
+	local sphere = glowPart(fx, Enum.PartType.Ball, Vector3.one * 2 * k, chest, WHITE)
 	sphere.Transparency = 0
-	tween(sphere, 0.5, { Size = Vector3.one * 16, Transparency = 1, Color = colour })
+	tween(sphere, 0.5, { Size = Vector3.one * 16 * k, Transparency = 1, Color = colour })
 	local ring = glowPart(
 		fx,
 		Enum.PartType.Cylinder,
@@ -937,7 +1032,7 @@ function Showcase.transform(hero: string)
 		bright
 	)
 	ring.Transparency = 0.1
-	tween(ring, 0.8, { Size = Vector3.new(0.25, 44, 44), Transparency = 1 })
+	tween(ring, 0.8, { Size = Vector3.new(0.25, 44 * k, 44 * k), Transparency = 1 })
 	local burst = sparkles(well, bright)
 	burst.Speed = NumberRange.new(18, 34)
 	burst.Drag = 5
@@ -960,23 +1055,31 @@ function Showcase.transform(hero: string)
 	silhouette.Parent = after.model
 	after.model:PivotTo(after.pivot * CFrame.new(0, RISE, 0))
 	animate(after, true)
-	current = after
+	s.put(after)
 
 	-- 3. The landing: the hero drops onto the podium, a smaller shockwave and embers, the camera settles back, his
 	-- aura lights up, the silhouette fades into him and his name slams across the screen.
-	Showcase.view(0.5, FOV, 1.3)
+	if mine then
+		Showcase.view(0.5, FOV, 1.3)
+	end
 	local dropped = os.clock()
 	local fall = RunService.RenderStepped:Connect(function()
 		local t = math.clamp((os.clock() - dropped) / DROP, 0, 1)
 		after.model:PivotTo(after.pivot * CFrame.new(0, RISE * (1 - t * t), 0))
 	end)
+	table.insert(links, fall)
 	task.wait(DROP)
 	fall:Disconnect()
 	frame:Disconnect()
+	if stopped() then
+		return
+	end
 	after.model:PivotTo(after.pivot)
-	playEntrance(after)
-	Showcase.shake(0.45)
-	UiSound.play("TransformShimmer", 1)
+	playEntrance(after, not mine)
+	if mine then
+		Showcase.shake(0.45)
+	end
+	UiSound.play("TransformShimmer", loud)
 	local land = glowPart(
 		fx,
 		Enum.PartType.Cylinder,
@@ -985,10 +1088,10 @@ function Showcase.transform(hero: string)
 		colour
 	)
 	land.Transparency = 0.2
-	tween(land, 0.55, { Size = Vector3.new(0.2, 16, 16), Transparency = 1 })
+	tween(land, 0.55, { Size = Vector3.new(0.2, 16 * k, 16 * k), Transparency = 1 })
 	local embers = sparkles(well, Color3.fromRGB(255, 170, 70))
 	well.CFrame = at * CFrame.new(0, 0.5, 0)
-	well.Size = Vector3.new(4, 0.2, 4)
+	well.Size = Vector3.new(4 * k, 0.2, 4 * k)
 	embers.Shape = Enum.ParticleEmitterShape.Box
 	embers.EmissionDirection = Enum.NormalId.Top
 	embers.Speed = NumberRange.new(6, 14)
@@ -1000,32 +1103,507 @@ function Showcase.transform(hero: string)
 	embers:Emit(60)
 
 	if glows(hero) then
-		aura(after.model, colour, at, burns(hero), dusty(hero))
+		aura(after.model, colour, at, burns(hero), dusty(hero), k)
 	end
 	LightningEffects.crackle(after.model)
-	lightPlate(at, plateColour(hero))
-	tween(runeTurn, 1.6, { Value = RUNE_TURN })
-	if p then
-		tween(p.light, 1.6, { Brightness = 1.2, Range = 14 })
+	tintPlate(plateColour(hero))
+	tween(s.turn, 1.6, { Value = RUNE_TURN })
+	if p and calm then
+		tween(p.light, 1.6, { Brightness = calm.brightness, Range = calm.range })
 		tween(p.motes, 1.6, { Rate = 5 })
 		p.motes.Speed = NumberRange.new(1.5, 3)
 	end
 	tween(silhouette, 0.9, { FillTransparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 	tween(silhouette, 1.6, { OutlineTransparency = 1 })
-	local words = title(hero, colour)
+	local words = if mine then title(hero, colour) else nil
 	task.delay(1.7, function()
 		silhouette:Destroy()
 	end)
 	task.delay(3.4, function()
-		words:Destroy()
-		screen:Destroy()
+		if words then
+			words:Destroy()
+		end
+		if screen then
+			screen:Destroy()
+		end
 		fx:Destroy()
 	end)
 	task.wait(1.6)
+end
+
+-- Turns whoever stands on the podium into `hero`, and returns when the hero stands there (about four seconds).
+function Showcase.transform(hero: string)
+	busy = true
+	wanted = hero
+	local at = podium()
+	local before = current
+	local after = make(hero, true)
+	if not after then
+		busy = false
+		Showcase.show(hero)
+		return
+	end
+	morph({
+		hero = hero,
+		at = at,
+		before = before,
+		after = after,
+		plate = plate,
+		turn = runeTurn,
+		mine = true,
+		scale = 1,
+		put = function(entry: Entry?)
+			current = entry
+		end,
+	})
 	busy = false
 	if wanted ~= hero then
 		task.spawn(Showcase.show, wanted)
 	end
+end
+
+-- The party's other members on their podiums behind the player's (owner, 2026-11-29): each his hero (the player
+-- attribute "Showcase") on a copy of the pad FriendScale as big at the hall's FriendSpot1, 2, 3 (LobbyBuilder), in the
+-- order they came, with his aura and runes. He comes as the pad springs up: a beam of his colour slams down onto it,
+-- he drops into it as a white silhouette that fades into him, and makes his entrance (his size never changes: his
+-- weapons, which Motion moves apart from his body, would not change with it). While any stands there the camera
+-- eases back to the hall's PartyCamera. Over every hero of a party floats his tag: the leader's crown or a member's
+-- green tick once he is ready, his name and his level. Whom he becomes he becomes there too, by the same
+-- transformation (morph), and the emotes he dances he dances there (Party.onEmote).
+type Friend = {
+	userId: number,
+	hero: string,
+	folder: Folder,
+	entry: Entry?,
+	plate: Plate?,
+	popped: number?,
+	turn: NumberValue,
+	-- The pad's top, and where on it a hero stands turned so many degrees.
+	top: CFrame?,
+	place: ((model: Model, turn: number) -> CFrame)?,
+	morphing: boolean?,
+}
+
+local friends: { [number]: Friend } = {}
+local tags: { [number]: BillboardGui } = {}
+-- How long a friend's pad takes to spring up, and how far over the top of his head his tag floats.
+local POP = 0.45
+local TAG_ABOVE = 1.4
+-- A friend's coming: his beam slamming down, how high over his pad he shows in it and how long he takes to drop,
+-- how loud it is, and the least time between two friends' (a party joined, all of them at once).
+local BEAM, ARRIVE_HIGH, ARRIVE_DROP = 0.14, 1.8, 0.24
+local ARRIVE_SOUND, ARRIVE_GAP = 0.6, 0.35
+local nextArrive = 0
+-- How long the camera takes to ease back for the party and in again.
+local PARTY_EASE = 1.6
+
+local function friendHero(userId: number): string
+	local other = Players:GetPlayerByUserId(userId)
+	local hero = other and other:GetAttribute("Showcase")
+	return if typeof(hero) == "string" and Config.Heroes[hero] then hero else Showcase.Avatar
+end
+
+local function removeFriend(slot: number)
+	local f = friends[slot]
+	if f then
+		f.folder:Destroy()
+		friends[slot] = nil
+	end
+end
+
+local function addFriend(slot: number, userId: number, hero: string)
+	local spot = Workspace:GetAttribute("FriendSpot" .. slot)
+	local scale = Workspace:GetAttribute("FriendScale") or 0.75
+	local hall = Workspace:FindFirstChild("Hall")
+	local podiumFolder = hall and hall:FindFirstChild("Podium")
+	local pad = podiumFolder and podiumFolder:FindFirstChild("pad") :: Model?
+	if typeof(spot) ~= "Vector3" or not pad then
+		return
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "Friend" .. slot
+	folder.Parent = Workspace
+	local turn = Instance.new("NumberValue")
+	turn.Value = RUNE_TURN
+	turn.Parent = folder
+	local f: Friend = { userId = userId, hero = hero, folder = folder, turn = turn }
+	friends[slot] = f
+	local copyPad = pad:Clone()
+	local padScale = copyPad:GetScale() * scale
+	copyPad:ScaleTo(padScale * 0.02)
+	copyPad:PivotTo(CFrame.new(spot))
+	copyPad.Parent = folder
+	task.spawn(function()
+		copyPad:ScaleTo(padScale)
+		copyPad:PivotTo(CFrame.new(spot))
+		local box, size = copyPad:GetBoundingBox()
+		copyPad:ScaleTo(padScale * 0.02)
+		copyPad:PivotTo(CFrame.new(spot))
+		local top = CFrame.new(spot.X, box.Position.Y + size.Y / 2 - 0.08, spot.Z)
+		-- Turned most of the way to the camera.
+		local face = CFrame.lookAt(top.Position, Vector3.new(spot.X * 0.7, top.Y, 22))
+		local function place(m: Model, degrees: number): CFrame
+			local humanoid = m:FindFirstChildOfClass("Humanoid")
+			local root = m:FindFirstChild("HumanoidRootPart") :: BasePart?
+			local height = if humanoid and root then humanoid.HipHeight + root.Size.Y / 2 else 3
+			return face * CFrame.new(0, height, 0) * CFrame.Angles(0, math.rad(degrees), 0)
+		end
+		f.top, f.place = top, place
+		local entering = entrance(hero) ~= nil
+		local entry = make(hero, entering, userId, place)
+		if not entry or friends[slot] ~= f then
+			return
+		end
+		f.popped = 0
+		local queued = nextArrive - os.clock()
+		nextArrive = math.max(os.clock(), nextArrive) + ARRIVE_GAP
+		if queued > 0 then
+			task.wait(queued)
+			if friends[slot] ~= f then
+				return
+			end
+		end
+		local colour = colourOf(hero)
+		local bright = colour:Lerp(WHITE, 0.45)
+
+		-- His pad springs up out past its size and back, as the light swells.
+		UiSound.play("FriendArrive", ARRIVE_SOUND)
+		local started = os.clock()
+		while os.clock() - started < POP and friends[slot] == f do
+			local u = (os.clock() - started) / POP
+			copyPad:ScaleTo(padScale * math.clamp(1 + 2.2 * (u - 1) ^ 3 + 1.2 * (u - 1) ^ 2, 0.02, 1.1))
+			copyPad:PivotTo(CFrame.new(spot))
+			RunService.RenderStepped:Wait()
+		end
+		if friends[slot] ~= f then
+			return
+		end
+		copyPad:ScaleTo(padScale)
+		copyPad:PivotTo(CFrame.new(spot))
+
+		-- Its runes light up racing, and a beam of his colour slams down onto it.
+		local p = newPlate(folder, top, scale)
+		colourPlate(p, bright)
+		f.plate = p
+		local calm = { Brightness = p.light.Brightness, Range = p.light.Range }
+		p.light.Brightness, p.light.Range = 7, 22 * scale
+		f.turn.Value = 720
+		local upright = top * CFrame.new(0, 30, 0) * CFrame.Angles(0, 0, math.rad(90))
+		local beam = glowPart(folder, Enum.PartType.Cylinder, Vector3.new(60, 0.2, 0.2), upright, colour)
+		local core = glowPart(folder, Enum.PartType.Cylinder, Vector3.new(60, 0.05, 0.05), upright, WHITE)
+		tween(beam, BEAM, { Size = Vector3.new(60, 2.6, 2.6), Transparency = 0.45 })
+		tween(core, BEAM, { Size = Vector3.new(60, 0.7, 0.7), Transparency = 0.15 })
+		task.wait(BEAM)
+		if friends[slot] ~= f then
+			return
+		end
+
+		-- He shows in it as a white silhouette over his pad, drops onto it, and the silhouette fades into him.
+		local silhouette = Instance.new("Highlight")
+		silhouette.FillColor = WHITE
+		silhouette.OutlineColor = bright
+		silhouette.FillTransparency = 0
+		silhouette.OutlineTransparency = 0
+		silhouette.DepthMode = Enum.HighlightDepthMode.Occluded
+		silhouette.Parent = entry.model
+		entry.model:PivotTo(entry.pivot * CFrame.new(0, ARRIVE_HIGH, 0))
+		animate(entry, entering)
+		entry.model.Parent = folder
+		f.entry = entry
+		local dropped = os.clock()
+		while os.clock() - dropped < ARRIVE_DROP and friends[slot] == f do
+			local t = (os.clock() - dropped) / ARRIVE_DROP
+			entry.model:PivotTo(entry.pivot * CFrame.new(0, ARRIVE_HIGH * (1 - t * t), 0))
+			RunService.RenderStepped:Wait()
+		end
+		if friends[slot] ~= f then
+			return
+		end
+		entry.model:PivotTo(entry.pivot)
+		f.popped = nil
+
+		-- The landing: a ring over the pad, sparks, the beam gone; then his entrance, his aura and his colours.
+		UiSound.play("FriendLand", ARRIVE_SOUND)
+		tween(beam, 0.5, { Size = Vector3.new(60, 4.5, 4.5), Transparency = 1 })
+		tween(core, 0.35, { Size = Vector3.new(60, 0.05, 0.05), Transparency = 1 })
+		local ring = glowPart(
+			folder,
+			Enum.PartType.Cylinder,
+			Vector3.new(0.2, 2, 2),
+			top * CFrame.new(0, 0.2, 0) * CFrame.Angles(0, 0, math.rad(90)),
+			bright
+		)
+		ring.Transparency = 0.15
+		tween(ring, 0.5, { Size = Vector3.new(0.2, 11 * scale, 11 * scale), Transparency = 1 })
+		local flash = glowPart(folder, Enum.PartType.Ball, Vector3.one * 0.2, top * CFrame.new(0, 1.5, 0), colour)
+		local light = Instance.new("PointLight")
+		light.Color = bright
+		light.Range = 14
+		light.Brightness = 5
+		light.Parent = flash
+		local burst = sparkles(flash, colour:Lerp(WHITE, 0.3))
+		burst.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0) })
+		burst.Lifetime = NumberRange.new(0.5, 1.1)
+		burst.Speed = NumberRange.new(6, 12)
+		burst.Drag = 4
+		burst.SpreadAngle = Vector2.new(180, 180)
+		burst:Emit(45)
+		tween(light, 0.8, { Brightness = 0 })
+		tween(silhouette, 0.7, { FillTransparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		tween(silhouette, 1.2, { OutlineTransparency = 1 })
+		task.delay(1.3, function()
+			silhouette:Destroy()
+			beam:Destroy()
+			core:Destroy()
+			ring:Destroy()
+			flash:Destroy()
+		end)
+		if entering then
+			playEntrance(entry, true)
+		end
+		if hero ~= Showcase.Avatar then
+			if glows(hero) then
+				aura(entry.model, colour, top, burns(hero), dusty(hero), scale)
+			end
+			LightningEffects.crackle(entry.model)
+		end
+		colourPlate(p, plateColour(hero))
+		tween(p.light, 1.4, calm)
+		tween(f.turn, 1.6, { Value = RUNE_TURN })
+	end)
+end
+
+-- The friend on podium `slot` becomes `hero` as the player does on his own, and after it whom he chose meanwhile.
+local function morphFriend(slot: number, f: Friend, hero: string)
+	f.morphing = true
+	f.hero = hero
+	local scale = Workspace:GetAttribute("FriendScale") or 0.75
+	task.spawn(function()
+		local after = make(hero, true, f.userId, f.place)
+		local before = f.entry
+		if before then
+			before.dance = nil
+		end
+		if after and f.top and friends[slot] == f then
+			morph({
+				hero = hero,
+				at = f.top,
+				before = before,
+				after = after,
+				plate = f.plate,
+				turn = f.turn,
+				mine = false,
+				scale = scale,
+				put = function(entry: Entry?)
+					f.entry = entry
+					if entry then
+						entry.model.Parent = f.folder
+					end
+				end,
+				over = function()
+					return friends[slot] ~= f
+				end,
+			})
+		end
+		f.morphing = nil
+		if friends[slot] == f then
+			local chosen = friendHero(f.userId)
+			if chosen ~= f.hero then
+				morphFriend(slot, f, chosen)
+			end
+		end
+	end)
+end
+
+-- A party member dances emote `id` on his podium, or with nil stops.
+local function friendDance(userId: number, id: string?)
+	for _, f in friends do
+		local entry = f.entry
+		if f.userId == userId and entry and entry.motion and not f.morphing and not entry.update then
+			if entry.dance then
+				entry.dance = nil
+				if not id then
+					rest(entry)
+				end
+			end
+			if id then
+				entry.dance = Emote.dance(entry.motion, id)
+			end
+		end
+	end
+end
+
+-- Each frame the songs of the dances on the podiums: one for each emote danced, the player's own at full strength,
+-- muffled while only party members dance it (EmoteSong).
+local function stepSongs()
+	local dancing: { [string]: boolean } = {}
+	for _, f in friends do
+		local dance = f.entry and f.entry.dance
+		if dance then
+			dancing[dance.id] = dancing[dance.id] or false
+		end
+	end
+	local mine = current and current.dance
+	if mine then
+		dancing[mine.id] = true
+	end
+	for id, playing in songs do
+		if dancing[id] == nil then
+			EmoteSong.stop(playing.song)
+			songs[id] = nil
+		elseif playing.muffled == dancing[id] then
+			playing.muffled = not dancing[id]
+			if playing.song then
+				EmoteSong.muffle(playing.song, playing.muffled)
+			end
+		end
+	end
+	for id, own in dancing do
+		if not songs[id] then
+			songs[id] = { song = EmoteSong.play(id, nil, not own), muffled = not own }
+		end
+	end
+end
+
+-- A party tag: the leader's crown or a ready member's tick, his name, and his level under it.
+local function makeTag(member: Party.Member, leader: boolean): BillboardGui
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "PartyTag"
+	gui.Size = UDim2.fromOffset(260, 66)
+	gui.AlwaysOnTop = true
+	gui.LightInfluence = 0
+	gui.ResetOnSpawn = false
+	local holder = UiStyle.frame(gui, UDim2.fromScale(1, 1))
+	holder.BackgroundTransparency = 1
+	local scale = Instance.new("UIScale")
+	scale.Name = "Fit"
+	scale.Parent = holder
+	local row = UiStyle.frame(holder, UDim2.new(1, 0, 0, 36))
+	row.BackgroundTransparency = 1
+	local list = Instance.new("UIListLayout")
+	list.FillDirection = Enum.FillDirection.Horizontal
+	list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	list.VerticalAlignment = Enum.VerticalAlignment.Center
+	list.SortOrder = Enum.SortOrder.LayoutOrder
+	list.Padding = UDim.new(0, 6)
+	list.Parent = row
+	if leader then
+		Party.crown(row, 34, UDim2.new()).LayoutOrder = 1
+	elseif member.ready then
+		Party.tick(row, 30, UDim2.new()).LayoutOrder = 1
+	end
+	local name = UiStyle.text(row, member.name, 28, WHITE, UiStyle.Colors.Edge)
+	name.AutomaticSize = Enum.AutomaticSize.X
+	name.Size = UDim2.fromScale(0, 1)
+	name.LayoutOrder = 2
+	if member.level then
+		local level = UiStyle.text(holder, "LEVEL " .. member.level, 18, UiStyle.Colors.Xp, UiStyle.Colors.Edge)
+		level.Size = UDim2.new(1, 0, 0, 22)
+		level.Position = UDim2.fromOffset(0, 38)
+	end
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	return gui
+end
+
+-- The tags of the party's heroes, made anew from the party as it is now; none for a player alone.
+local function retag()
+	for id, gui in tags do
+		gui:Destroy()
+		tags[id] = nil
+	end
+	local state = Party.state()
+	if state.leader == 0 or #state.members < 2 then
+		return
+	end
+	for _, member in state.members do
+		tags[member.userId] = makeTag(member, member.userId == state.leader)
+	end
+end
+
+-- Puts the party's other members on their podiums as the party is now, each where he came in.
+local function syncParty()
+	local state = Party.state()
+	local me = Players.LocalPlayer.UserId
+	local others = {}
+	if state.leader ~= 0 then
+		for _, member in state.members do
+			if member.userId ~= me then
+				table.insert(others, member)
+			end
+		end
+	end
+	for slot = 1, Config.Queue.PartySize - 1 do
+		local member = others[slot]
+		local f = friends[slot]
+		local hero = if member then friendHero(member.userId) else nil
+		if f and (not member or f.userId ~= member.userId) then
+			removeFriend(slot)
+			f = nil
+		end
+		if f and hero and f.hero ~= hero then
+			if f.entry and f.top and not f.popped then
+				if not f.morphing then
+					morphFriend(slot, f, hero)
+				end
+			else
+				removeFriend(slot)
+				f = nil
+			end
+		end
+		if member and hero and not f then
+			addFriend(slot, member.userId, hero)
+		end
+	end
+	retag()
+end
+
+-- Each frame: the friends' poses and runes, and every tag over its hero's head, as big as the screen is.
+local function stepParty(dt: number)
+	for _, f in friends do
+		local entry = f.entry
+		if entry and entry.motion then
+			entry.motion:step(dt)
+			if entry.update then
+				entry.update(dt)
+			end
+			if entry.dance and not Emote.going(entry.dance) then
+				entry.dance = nil
+				rest(entry)
+			end
+		end
+		if f.plate then
+			f.plate.runes.Rotation = (f.plate.runes.Rotation + f.turn.Value * dt) % 360
+		end
+	end
+	local fit = Workspace.CurrentCamera.ViewportSize.Y / 1080
+	for id, gui in tags do
+		local model: Model? = nil
+		if id == Players.LocalPlayer.UserId then
+			model = if current and not busy then current.model else nil
+		else
+			for _, f in friends do
+				if f.userId == id and f.entry and not f.popped then
+					model = f.entry.model
+				end
+			end
+		end
+		local head = model and (model:FindFirstChild("Head") or model:FindFirstChild("HumanoidRootPart")) :: BasePart?
+		gui.Enabled = head ~= nil
+		if head then
+			gui.Adornee = head
+			gui.StudsOffsetWorldSpace = Vector3.new(0, head.Size.Y / 2 + TAG_ABOVE, 0)
+			local scale = gui:FindFirstChild("Fit", true) :: UIScale?
+			if scale then
+				scale.Scale = fit
+			end
+			gui.Size = UDim2.fromOffset(260 * fit, 66 * fit)
+		end
+	end
+end
+
+-- Whether any of the party stands on a podium, for the camera.
+local function partyShown(): boolean
+	return next(friends) ~= nil
 end
 
 function Showcase.start()
@@ -1033,7 +1611,12 @@ function Showcase.start()
 	while not Workspace:GetAttribute("MenuCamera") do
 		Workspace:GetAttributeChangedSignal("MenuCamera"):Wait()
 	end
-	local base = Workspace:GetAttribute("MenuCamera") :: CFrame
+	local alone = Workspace:GetAttribute("MenuCamera") :: CFrame
+	local partyCamera = Workspace:GetAttribute("PartyCamera")
+	local together = if typeof(partyCamera) == "CFrame" then partyCamera else alone
+	local base = alone
+	-- How far the camera has eased back for the party, 0 to 1.
+	local back = 0
 	-- Every hero's model loads in the background, so whoever he chooses comes onto the podium in his colours.
 	task.spawn(function()
 		local folder = ReplicatedStorage:WaitForChild("Showcase", 30)
@@ -1047,6 +1630,8 @@ function Showcase.start()
 	local random = Random.new()
 	RunService.RenderStepped:Connect(function(dt)
 		camera.CameraType = Enum.CameraType.Scriptable
+		back += ((if partyShown() then 1 else 0) - back) * math.min(1, dt * 4 / PARTY_EASE)
+		base = alone:Lerp(together, back * back * (3 - 2 * back))
 		local ease = math.min(1, dt * goal.rate)
 		view.x += (goal.x - view.x) * ease
 		view.fov += (goal.fov - view.fov) * ease
@@ -1075,6 +1660,7 @@ function Showcase.start()
 		if plate then
 			plate.runes.Rotation = (plate.runes.Rotation + runeTurn.Value * dt) % 360
 		end
+		stepParty(dt)
 		local c = current
 		if c and c.motion then
 			c.motion:step(dt)
@@ -1086,12 +1672,7 @@ function Showcase.start()
 				rest(c)
 			end
 		end
-		local dancing = if c then c.dance else nil
-		if dancing ~= sung then
-			EmoteSong.stop(song)
-			sung = dancing
-			song = if dancing then EmoteSong.play(dancing.id) else nil
-		end
+		stepSongs()
 	end)
 	ProfileClient.watch(function(data)
 		if holding then
@@ -1100,6 +1681,16 @@ function Showcase.start()
 		end
 		task.spawn(Showcase.show, Showcase.wanted(data))
 	end)
+	Party.onChanged(syncParty)
+	Party.onEmote(friendDance)
+	local function watchHero(other: Player)
+		other:GetAttributeChangedSignal("Showcase"):Connect(syncParty)
+	end
+	Players.PlayerAdded:Connect(watchHero)
+	for _, other in Players:GetPlayers() do
+		watchHero(other)
+	end
+	syncParty()
 	-- Without his profile after a while (a studio test without data), the default hero stands there.
 	task.delay(8, function()
 		if not current and not ProfileClient.get() then
