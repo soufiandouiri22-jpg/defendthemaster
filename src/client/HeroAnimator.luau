@@ -2,11 +2,12 @@
 -- idle when it stands, running forward, sideways or backward by the way it moves relative to where it faces, and the
 -- jump's takeoff, flight and landing (a jump pad's flight, its "Flying" attribute, in the air all the way, JumpPadView);
 -- and over that the motions of its attacks (HeroAnimator.play), or the emote it dances (its "Emote" attribute,
--- EmoteService) until it moves or attacks. When it dies, the
+-- EmoteService) with its song (EmoteSong) until it moves or attacks. When it dies, the
 -- pack's fall. Every hero's feet sound as Shadowren's (FEET): his pack's footsteps on the sand where the hero's clips
 -- put a foot down, and his takeoff's and landing's steps when it jumps, whatever the hero's own pack has for those.
 
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -16,6 +17,7 @@ local Emote = require(ReplicatedStorage.Shared.Emote)
 local HeroKit = require(ReplicatedStorage.Shared.HeroKit)
 local Motion = require(ReplicatedStorage.Shared.Motion)
 
+local EmoteSong = require(script.Parent.EmoteSong)
 local HeroSounds = require(script.Parent.HeroSounds)
 
 local HeroAnimator = {}
@@ -42,6 +44,9 @@ type Hero = {
 	-- His "Emote" attribute as last seen, and the dance it plays (Shared.Emote).
 	emote: string?,
 	dance: Emote.Dance?,
+	-- The dance whose song plays, and that song (EmoteSong).
+	sung: Emote.Dance?,
+	song: EmoteSong.Song?,
 }
 
 local heroes: { [Model]: Hero } = {}
@@ -193,6 +198,19 @@ local function dance(hero: Hero)
 	end
 end
 
+-- Plays the song of the dance `hero` dances, while he dances it: the player's own flat, another's from where he
+-- dances (EmoteSong).
+local function sing(hero: Hero)
+	local dancing = if hero.dead or not hero.character.Parent then nil else hero.dance
+	if dancing == hero.sung then
+		return
+	end
+	EmoteSong.stop(hero.song)
+	hero.sung = dancing
+	local mine = Players.LocalPlayer.Character == hero.character
+	hero.song = if dancing then EmoteSong.play(dancing.id, if mine then nil else hero.root) else nil
+end
+
 local function locomote(hero: Hero, dt: number, now: number)
 	local motions, motion, root = hero.motions, hero.motion, hero.root
 	-- A jump pad's flight is in the air from takeoff to landing, whatever it passes over (the pad itself, cover).
@@ -330,12 +348,14 @@ function HeroAnimator.start()
 			if not character.Parent then
 				heroes[character] = nil
 				HeroSounds.forget(character)
+				sing(hero)
 				continue
 			end
 			if not hero.dead then
 				locomote(hero, dt, now)
 				dance(hero)
 			end
+			sing(hero)
 			hero.motion:step(dt)
 		end
 	end)

@@ -5,7 +5,7 @@
 -- Workspace.Armories, with its "Team", where the clients hang the prompt that opens the armory (Shop). What he bought
 -- and sold there can be undone until he leaves or drinks. A potion heals over Potion.Time seconds; one drunk while
 -- another still heals starts after it, so two heal twice a potion's health over twice its time (owner, 2026-10-30).
--- Bots (BotService) shop through the same functions.
+-- Bots (BotService) shop through the same functions. Every purchase goes into the game's log ("shop.buy", MatchLog).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -16,6 +16,7 @@ local Items = require(ReplicatedStorage.Shared.Items)
 local Actors = require(script.Parent.Actors)
 local Damage = require(script.Parent.Damage)
 local ProgressService = require(script.Parent.ProgressService)
+local TraceService = require(script.Parent.TraceService)
 
 local ShopService = {}
 
@@ -132,6 +133,16 @@ function ShopService.buy(actor: Instance, id: string): (boolean, string?)
 	end
 	actor:SetAttribute("Coins", coinsOf(actor) - price)
 	put(actor, bag)
+	local character = Actors.character(actor)
+	TraceService.mark("shop.buy", {
+		name = if character then character.Name else actor.Name,
+		team = actor:GetAttribute("Team"),
+		bot = not actor:IsA("Player"),
+		item = id,
+		price = price,
+		coins = coinsOf(actor),
+		dead = character == nil or character:GetAttribute("RespawnAt") ~= nil,
+	})
 	return true, nil
 end
 

@@ -204,8 +204,9 @@ Config.Wardens = {
 -- after it landed. The hole stays `Crater` seconds (BeastService, BeastView). It goes by `Name` (owner, 2026-11-26).
 -- From `Wake` seconds after it landed it fights, as League's Rift Herald: `Health`, struck anywhere within `Radius`
 -- studs of its coil's middle. Till someone strikes it, it slithers round in circles (`Roam`: `Radius` studs round, at
--- `Speed` studs a second). It goes only for heroes who struck it, the last first: it holds on to one while he struck
--- it within `Grudge` seconds or stays within `Aggro` studs, turns `Turn` radians a second towards him, slithers after
+-- `Speed` studs a second). It goes only for heroes who struck it: as League's monsters, it stays on the one it fights,
+-- first the first who struck it, while he struck it within `Grudge` seconds or stays within `Aggro` studs, then on
+-- the last who struck it (owner, 2026-11-27). It turns `Turn` radians a second towards him, slithers after
 -- him at `Speed` studs a second and bites (`Bite`: every `Every` seconds, the Attack clip of `Length` seconds) where
 -- its head comes down, as measured in Play (owner, 2026-11-26: it has to strike with its head): `Hit` seconds in, its
 -- head `Reach` studs before its coil's middle, its fangs at the sand, `Radius` studs round taking in its head (9.5
@@ -254,18 +255,20 @@ Config.Beast = {
 	Portrait = { Image = "rbxassetid://92068458367551", Face = { 140, 40, 700 } },
 	Wake = 2.5,
 	-- As League's Rift Herald (owner, 2026-11-26): one hero brings it down in about 40 seconds, a whole team in a few
-	-- seconds (6000 health and 220 a bite were far too much, 2600 and 55 too little: an archer lived 14 bites; now 8).
-	Health = 3600,
+	-- seconds (6000 health and 220 a bite were far too much, 2600 and 55 too little: an archer lived 14 bites). Eight
+	-- minutes in, heroes are strong and several strike it together: 3600 and 100 went down too soon, and 9000 too
+	-- (owner, 2026-11-27: 30% more).
+	Health = 11700,
 	Radius = 13,
 	Turn = 2.5,
 	Speed = 16,
 	Roam = { Radius = 16, Speed = 6 },
 	Middle = { X = 110, Z = 32 },
-	Grudge = 8,
-	Aggro = 30,
+	Grudge = 12,
+	Aggro = 40,
 	-- Its head comes down 0.62 to 0.68 s into the Attack clip and lies there till 0.95 s, its middle 22.6 studs before
 	-- its coil's middle, its fangs 24.8 (Play, 2026-11-26).
-	Bite = { Every = 2.4, Length = 1.3, Hit = 0.68, Reach = 24, Radius = 5.5, Aim = 2.5, Damage = 100 },
+	Bite = { Every = 2.4, Length = 1.3, Hit = 0.68, Reach = 24, Radius = 5.5, Aim = 2.5, Damage = 160 },
 	Calm = 6,
 	Heal = 0.2,
 	Dying = 3.8,
@@ -290,15 +293,17 @@ Config.Beast = {
 		FadeScale = 0.85,
 	},
 	-- Its headbutt takes 40% of the Master's most health (owner, 2026-11-26), and with him striking back it lives about
-	-- 13 seconds after it, its bites of 250 taking some 7% more (owner, 2026-11-26).
+	-- 13 seconds after it, its bites of 250 taking some 7% more (owner, 2026-11-26). It slithers at him slowly enough
+	-- for his team to catch it on its way, with twice the health it had (owner, 2026-11-27: 75 studs a second and 1600
+	-- were too fast and too weak, 22 too slow; 2026-11-29: 28 a touch too fast).
 	Release = {
 		Rumble = 1.2,
 		Leap = 16,
 		Flight = 1.3,
 		Wake = 0.4,
-		Speed = 75,
-		Turn = 6,
-		Health = 1600,
+		Speed = 26,
+		Turn = 3.5,
+		Health = 3200,
 		Ram = 0.4,
 		Hit = 250,
 		Every = 2.2,
@@ -2794,9 +2799,9 @@ Config.Heroes = {
 		Starter = true,
 		Showcase = {
 			Motion = "RA-LAN-074",
-			-- Her entrance: the pack's Battle Rally, the spear raised and brought down into her stance (owner,
-			-- 2026-11-06).
-			Enter = { Motion = "RA-LAN-050", Then = "Breathe" },
+			-- Her entrance: the pack's Weapon pose — enter, which ends in her pose (owner, 2026-11-27: Battle Rally's
+			-- sound was too much).
+			Enter = { Motion = "RA-LAN-073", Then = "Breathe" },
 			-- Her glowing red eyes, and the red of her hakama (owner, 2026-11-06).
 			Aura = Color3.fromRGB(220, 36, 30),
 		},
@@ -3457,13 +3462,12 @@ Config.Heroes = {
 		Description = "Veiled steps, sharp rings.",
 		-- Every player's, in the game (owner, 2026-11-24).
 		Starter = true,
-		-- On the podium she comes in with her chakrams (065, cinematic motion 4) and stays in its last frame, her arms
-		-- nearly straight: 061's ends with her elbow bent 104°, where the blocky arm's two parts cut through each other
-		-- (owner, 2026-11-26).
+		-- On the podium she comes in with her chakrams (061, her first) and stays in its last frame (owner, 2026-11-27:
+		-- every other entrance tried, 065, 064, 058 and 017, and stepping into another stance, was worse).
 		-- Her aura the desert's dust her dash throws up, in its colour (ShadowEffects.Dust; owner, 2026-11-24).
 		Showcase = {
 			Motion = "RA-BLD-062",
-			Enter = { Motion = "RA-BLD-065", Then = "Breathe" },
+			Enter = { Motion = "RA-BLD-061", Then = "Breathe" },
 			Aura = Color3.fromRGB(190, 158, 112),
 			Dust = true,
 		},
@@ -3837,14 +3841,23 @@ Config.Respawn = {
 -- Under `Retreat` of its health it goes back to heal till it has `Healed` of it (owner, 2026-11-25): by its armory
 -- stall first when it carries fewer than `Potions` potions and can buy one, then onto its nearest spawn pad, which
 -- heals (Config.Pads); but never out of a fight with a hero, where it fights on and drinks its potions (owner,
--- 2026-11-25). At the armory, alive or dead, it buys potions up to `Potions` before the rest of its build.
+-- 2026-11-25). At the armory, alive or dead, it buys potions up to `Potions` before the rest of its build: as many
+-- as it can carry (Config.Shop.Potion.Stack), drunk in a fight under `PotionAt` (owner, 2026-11-29). Out of a fight
+-- with a hero, it steps over to its armory stall when it lies within `ShopTrip` studs and it can buy the next item of
+-- its build, or has no potion left (owner, 2026-11-29).
 -- A bot keeps on the enemy hero it fights, but when he has not hurt it in `Answer` seconds and another enemy hero
 -- within `Sight` has, it turns on the one who hurt it last (owner, 2026-11-25).
+-- The serpent (Config.Beast) comes before its lane, its minions and an enemy hero it only goes after (owner,
+-- 2026-11-27: it matters most): its key, lying for its team or for anyone, then the serpent itself, and with the key
+-- it lets the serpent loose at once. Only a fight with an enemy hero within `Sight` keeps it, while he or it struck
+-- the other in the last `Busy` seconds, or one at its own Master.
 Config.Bots = {
 	Answer = 3,
+	Busy = 4,
 	Retreat = 0.3,
 	Healed = 0.9,
-	Potions = 1,
+	Potions = 5,
+	ShopTrip = 50,
 	Defend = 10,
 	Siege = 90,
 	Clear = 40,
@@ -3896,7 +3909,7 @@ Config.Bots = {
 			"Bloodthorn",
 		},
 	},
-	PotionAt = 0.45,
+	PotionAt = 0.3,
 }
 
 -- Every hero walks `WalkSpeed`, and `AttackWalkSpeed` while a motion of his kit plays. Commands from a client for a
@@ -4063,19 +4076,24 @@ Config.Season = {
 -- A player's account (Shared.Account): what he starts with, and the account XP each level asks, `First` for the first
 -- and `PerLevel` more for every one after it up to level `Plateau`, the same after it; there is no top level. The
 -- accounts of `AlwaysWelcome` (by UserId) have their hero cleared every time they come into the lobby, so they always
--- see the welcome screen (Lobby.Welcome): the owner's DraivoGames (11859499496) again since 2026-11-14 (owner). The
+-- see the welcome screen (Lobby.Welcome): none since 2026-11-27 (owner); others see it as a new player. The
 -- accounts of `AlwaysNew` are new to the game again every time they come into the lobby from outside the game
 -- (ProfileService): their next matches are their first, with its tips and bonus (Config.FirstMatch), to try them in
--- the real game; their totals and rank stay (owner, 2026-11-11). The accounts of `AllHeroes` own every hero, a new
--- one as soon as it is in the game (ProfileService): the owner's main account, mast3r (owner, 2026-11-23).
+-- the real game; their totals and rank stay (owner, 2026-11-11; NoPanicEU's since 2026-11-27). The
+-- accounts of `AllHeroes` own every hero, a new
+-- one as soon as it is in the game (ProfileService): the owner's main account, mast3r (owner, 2026-11-23); those of
+-- `AllEmotes` every emote, to try them all (owner, 2026-11-27).
 Config.Account = {
 	StartCoins = 500,
 	First = 300,
 	PerLevel = 50,
 	Plateau = 30,
-	AlwaysWelcome = { 11859499496 },
-	AlwaysNew = { 11859499496 },
+	AlwaysWelcome = {},
+	-- NoPanicEU.
+	AlwaysNew = { 11931432876 },
 	AllHeroes = { 11859499496 },
+	-- mast3r (DraivoGames) and NoPanicEU.
+	AllEmotes = { 11859499496, 11931432876 },
 }
 
 -- Ranked (Shared.Ranks), as League of Legends (Docs/League_Reference.md): the tiers in order, the first `Divided` with
@@ -4162,8 +4180,8 @@ Config.Pass = {
 -- (Motion.lend), in the lobby on the podium for the player himself and in a match for everyone, from the wheel (the
 -- Play page's EMOTE button, or G held down in a match). A dance in a match ends when the hero moves, attacks, is hit
 -- or dies, and another can only start `Cooldown` seconds after the last. Every player has the `Default` ones; the
--- others come from the passes (Config.Pass.Emotes). Each is its clip `Motion`, played over and over unless `Once`,
--- after its `Start` if it has one.
+-- others come from the passes (Config.Pass.Emotes). Each is its clip `Motion`, played once after its `Start` if it
+-- has one (owner, 2026-11-27: all as Groove, none over and over).
 -- Every dance of the pack is in `List` with its icon (owner, 2026-11-03), the ones of no pass yet kept for the next
 -- passes in this order (two free, three premium each): pass 2 QuickStep, BunnyHop; Wiggle, Twirl, RingDance. Pass 3
 -- SideShuffle, PumpIt; Flow, Hopscotch, Mambo. Pass 4 Swing, Festival; FireDance, FanDance, Spotlight. Pass 5 Jig,
@@ -4175,6 +4193,42 @@ Config.Emotes = {
 	-- How the pack's clips' ids begin.
 	Prefix = "RA-DNC-",
 	Cooldown = 3,
+	-- The song each dances to while it lasts (EmoteSong; owner, 2026-11-27): Roblox's own licensed music from the
+	-- Creator Store (APM Music's, Docs/Third_Party.md), looped, all electro funk and disco as Groove's (the owner's
+	-- pick; songs to each dance's own style, waltz, jig and folk among them, were not), and all short edits of 20 to 35
+	-- seconds as Groove's 20 (owner: whole songs of three minutes were too long).
+	Songs = {
+		BoxStep = "rbxassetid://1847784964", -- Fun Funk B
+		HappyFeet = "rbxassetid://9038367978", -- Funky Disco Beats 15 Second (owner, 2026-11-27: another than Disco Dancing Party)
+		Groove = "rbxassetid://1836161308", -- Fat Electro Funk
+		HeelToe = "rbxassetid://1847513338", -- T Bolt Funk Steppers B
+		SillyDance = "rbxassetid://1836161536", -- Electro Funk Fun (20 s)
+		Showtime = "rbxassetid://1842869246", -- Shine Out (30 s)
+		Whirlwind = "rbxassetid://1836029474", -- Electro Funk Journey
+		Breakdance = "rbxassetid://1842829678", -- Funky Bass
+		QuickStep = "rbxassetid://1847785003", -- Fun Funk D
+		BunnyHop = "rbxassetid://1836161111", -- Electro Funk Fun
+		Wiggle = "rbxassetid://1842829458", -- What The Funk
+		Twirl = "rbxassetid://1847606805", -- Under The Disco Ball Remix D
+		RingDance = "rbxassetid://1835908601", -- Disco Dancing Party (30 s)
+		SideShuffle = "rbxassetid://1836491995", -- Funky House 30
+		PumpIt = "rbxassetid://1844648736", -- Funky House 29
+		Flow = "rbxassetid://9043499703", -- Living Easy (b 30)
+		Hopscotch = "rbxassetid://1847513388", -- Seven League Boots B
+		Mambo = "rbxassetid://1842581885", -- Funky House Groove
+		Swing = "rbxassetid://1842869361", -- Funkadelic (30 s)
+		Festival = "rbxassetid://9044574995", -- Shake the Dancefloor (a 30)
+		FireDance = "rbxassetid://1842829648", -- Double Funk
+		FanDance = "rbxassetid://9043499458", -- Holding On to Your Lies (b 30)
+		Spotlight = "rbxassetid://1837552667", -- Disco Daze 30
+		Jig = "rbxassetid://1842829619", -- Disco Funko
+		Waltz = "rbxassetid://9043498837", -- Funking Around (b 30)
+		Harvest = "rbxassetid://1842869314", -- 2nd Time Around (30 s)
+		Jive = "rbxassetid://9040264101", -- Groove Move Move (30 s)
+		PopStar = "rbxassetid://9042511918", -- Dance With You D
+		Ritual = "rbxassetid://1842829403", -- Deep In Disco
+		Hype = "rbxassetid://1836161075", -- Warm Electro Funk
+	} :: { [string]: string },
 	-- Each `Icon` is a glossy blocky dancer in its dance's pose with what goes with it (Art/Icons/Emotes, GenerateImage
 	-- drawings in Art/Icons/keyed/Emotes keyed by Tools/key_icons.py; owner, 2026-11-03, as Fortnite's emote icons).
 	List = {
@@ -4193,7 +4247,6 @@ Config.Emotes = {
 		Groove = {
 			Name = "Groove",
 			Motion = "RA-DNC-006",
-			Once = true,
 			Default = true,
 			Icon = "rbxassetid://88515609673302",
 		},
@@ -4201,12 +4254,12 @@ Config.Emotes = {
 		SillyDance = { Name = "Silly Dance", Motion = "RA-DNC-034", Icon = "rbxassetid://71845450045834" },
 		Showtime = { Name = "Showtime", Motion = "RA-DNC-001", Icon = "rbxassetid://104161225113628" },
 		Whirlwind = { Name = "Whirlwind", Motion = "RA-DNC-037", Icon = "rbxassetid://76528981121165" },
-		Breakdance = { Name = "Breakdance", Motion = "RA-DNC-018", Once = true, Icon = "rbxassetid://122110952110177" },
+		Breakdance = { Name = "Breakdance", Motion = "RA-DNC-018", Icon = "rbxassetid://122110952110177" },
 		QuickStep = { Name = "Quick Step", Motion = "RA-DNC-024", Icon = "rbxassetid://79422362816680" },
 		BunnyHop = { Name = "Bunny Hop", Motion = "RA-DNC-011", Icon = "rbxassetid://108917320781281" },
 		Wiggle = { Name = "Wiggle", Motion = "RA-DNC-026", Icon = "rbxassetid://73510896905373" },
 		Twirl = { Name = "Twirl", Motion = "RA-DNC-019", Icon = "rbxassetid://129171725606591" },
-		RingDance = { Name = "Ring Dance", Motion = "RA-DNC-036", Once = true, Icon = "rbxassetid://73059276737872" },
+		RingDance = { Name = "Ring Dance", Motion = "RA-DNC-036", Icon = "rbxassetid://73059276737872" },
 		SideShuffle = { Name = "Side Shuffle", Motion = "RA-DNC-027", Icon = "rbxassetid://104933756088995" },
 		PumpIt = { Name = "Pump It", Motion = "RA-DNC-025", Icon = "rbxassetid://113096807041807" },
 		Flow = { Name = "Flow", Motion = "RA-DNC-012", Icon = "rbxassetid://135135045433759" },
@@ -4215,7 +4268,7 @@ Config.Emotes = {
 		Swing = { Name = "Swing", Motion = "RA-DNC-016", Icon = "rbxassetid://98760770740975" },
 		Festival = { Name = "Festival", Motion = "RA-DNC-015", Icon = "rbxassetid://107982397866328" },
 		FireDance = { Name = "Fire Dance", Motion = "RA-DNC-010", Icon = "rbxassetid://113047634611495" },
-		FanDance = { Name = "Fan Dance", Motion = "RA-DNC-038", Once = true, Icon = "rbxassetid://125803413954125" },
+		FanDance = { Name = "Fan Dance", Motion = "RA-DNC-038", Icon = "rbxassetid://125803413954125" },
 		Spotlight = {
 			Name = "Spotlight",
 			Start = "RA-DNC-017",
@@ -4231,7 +4284,7 @@ Config.Emotes = {
 			Icon = "rbxassetid://140364395956052",
 		},
 		Jive = { Name = "Jive", Motion = "RA-DNC-035", Icon = "rbxassetid://120389247525346" },
-		PopStar = { Name = "Pop Star", Motion = "RA-DNC-033", Once = true, Icon = "rbxassetid://91448674797318" },
+		PopStar = { Name = "Pop Star", Motion = "RA-DNC-033", Icon = "rbxassetid://91448674797318" },
 		Ritual = { Name = "Ritual", Motion = "RA-DNC-031", Icon = "rbxassetid://80710475618836" },
 		Hype = { Name = "Hype", Motion = "RA-DNC-003", FirstMatch = true, Icon = "rbxassetid://126812403157109" },
 	} :: {
@@ -4240,7 +4293,6 @@ Config.Emotes = {
 			Motion: string,
 			Icon: string,
 			Start: string?,
-			Once: boolean?,
 			Default: boolean?,
 			FirstMatch: boolean?,
 		},

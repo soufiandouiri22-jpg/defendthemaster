@@ -321,29 +321,14 @@ return {
 				["Footstep"] = true,
 			},
 		},
-		["RA-LAN-050"] = {
+		["RA-LAN-073"] = {
 			{
-				["Time"] = 0.0333,
-				["Volume"] = 0.56,
-				["Sounds"] = { "Aa79b3d4adf5c" },
-			},
-			{
-				["Time"] = 0.2333,
+				["Time"] = 0.8,
 				["Volume"] = 0.245,
 				["Footstep"] = true,
 			},
 			{
-				["Time"] = 0.4333,
-				["Volume"] = 0.245,
-				["Footstep"] = true,
-			},
-			{
-				["Time"] = 1.3333,
-				["Volume"] = 0.245,
-				["Footstep"] = true,
-			},
-			{
-				["Time"] = 1.6667,
+				["Time"] = 1.6,
 				["Volume"] = 0.245,
 				["Footstep"] = true,
 			},

@@ -1,7 +1,7 @@
 -- The bots (Config.Bots): AI heroes that fill both teams up to TeamSize, as many fewer on a team as it has players. A
 -- bot is an Actor (a Configuration in ServerStorage.Bots) whose hero the server moves: it plays to kill the enemy
--- Master (Config.Bots): an enemy hero at its own Master first; near the enemy Master while its minions stand at him
--- and no enemy hero is close, him; with no enemy hero close, its own lane (LANES): it clears the enemy minions on it
+-- Master (Config.Bots): the enemy's serpent let loose at its Master before all; then an enemy hero it fights or one at
+-- its own Master; then the serpent's key and the serpent, which it lets loose with the key at once; near the enemy Master while its minions stand at him and no enemy hero is close, him; with no enemy hero close, its own lane (LANES): it clears the enemy minions on it
 -- and walks with its lane's minions to the enemy Master, else clears another lane's; else it goes after an enemy hero
 -- no one of its team fights yet, anywhere in the arena, and helps with one only when all are taken; with none alive it
 -- fights the other enemies, and with none left
@@ -10,7 +10,8 @@
 -- would: a fighter up close goes in with it, an archer keeps his distance; with a person's reaction time, rests and
 -- misses (Config.Bots), not perfectly. It levels up as players do and spends its points itself; in a mode Buys lists
 -- (every mode now) it buys its hero's build at the armory (ShopService: at its stall in the buy phase, and while dead),
--- potions again when it runs out, and drinks them; low on health and out of a fight with a hero it goes back to heal on
+-- all the potions it can carry, and drinks them in a fight; out of one with a hero it steps over to its armory nearby
+-- when it can buy its next item or has no potion left; low on health and out of a fight with a hero it goes back to heal on
 -- its spawn pad, by the armory for a potion when it has none. It comes back on a
 -- spawn pad after it dies. It plays the hero the draft picked for its place (BotService.start), and a bot that takes over
 -- from a player who left plays his hero.
@@ -28,6 +29,7 @@ local HeroKit = require(ReplicatedStorage.Shared.HeroKit)
 local Items = require(ReplicatedStorage.Shared.Items)
 local Leveling = require(ReplicatedStorage.Shared.Leveling)
 local Actors = require(script.Parent.Actors)
+local BeastService = require(script.Parent.BeastService)
 local CombatService = require(script.Parent.CombatService)
 local Economy = require(script.Parent.Economy)
 local HeroService = require(script.Parent.HeroService)
@@ -90,8 +92,9 @@ type Bot = {
 	calmUntil: number,
 	swingAt: number,
 	focus: Instance?,
-	-- The enemy hero it goes after.
+	-- The enemy hero it goes after, and the one at its own Master it defends against (raider).
 	prey: Instance?,
+	defending: Instance?,
 	-- Which way it steps around a target it already has in range, so it never stands still in a fight.
 	circle: number,
 	circleAt: number,
@@ -107,6 +110,13 @@ type Bot = {
 	reportKey: string,
 	reportedAt: number,
 	changes: number,
+	-- What it watches itself for (watch): where it stood when, what it did since when, its last changes of mind, and
+	-- when it last marked each oddity.
+	watchFrom: Vector3?,
+	watchAt: number,
+	watchKey: string,
+	flips: { { at: number, key: string } },
+	oddAt: { [string]: number },
 }
 
 -- An attack under way that follows its target till it strikes or lets go (Bot.aiming): `speed` of what it shoots,
@@ -153,6 +163,16 @@ local LANES = { 1, 4, 2, 3 }
 -- What every bot does goes into the game's log (TraceService; Tools/trace.py --kind bot): marked when it changes, at
 -- most once every REPORT_GAP seconds a bot, and every REPORT_EVERY seconds while it stays the same.
 local REPORT_GAP, REPORT_EVERY = 0.5, 10
+-- How much further out than Defend an enemy hero it defends against already may go before it lets him be, and from how
+-- far it leaves him to a bot of its team nearer him (raider).
+local DEFEND_SLACK, DEFEND_FAR = 15, 60
+-- What a bot watches itself for (watch, "bot.odd"): going under WATCH_STEP studs in WATCH_TIME seconds while it means
+-- to walk, and FLAP_COUNT changes of what it does or whom in FLAP_TIME seconds; each oddity at most every ODD_GAP.
+local WATCH_TIME, WATCH_STEP = 4, 3
+local FLAP_COUNT, FLAP_TIME = 6, 6
+local ODD_GAP = 15
+-- What a bot does standing still, as it should.
+local STILL = { dead = true, cards = true, buy = true, heal = true, wait = true, leap = true }
 
 -- A minion's root is moved by the server, not by physics, so its velocity is measured from where it was a moment ago.
 local seen: { [BasePart]: { at: Vector3, time: number, velocity: Vector3 } } = setmetatable({}, { __mode = "k" }) :: any
@@ -173,6 +193,30 @@ end
 
 local function alive(b: Bot): boolean
 	return b.character ~= nil and b.character.Parent ~= nil and b.humanoid ~= nil and b.humanoid.Health > 0
+end
+
+-- Marks in the game's log something odd `b` does ("bot.odd": `why`, with `data`), at most once every ODD_GAP seconds
+-- for each `why`, so the matches show where the bots lose their way (owner, 2026-11-29).
+local function odd(b: Bot, why: string, data: { [string]: any }?)
+	local now = os.clock()
+	if now - (b.oddAt[why] or -math.huge) < ODD_GAP then
+		return
+	end
+	b.oddAt[why] = now
+	local root = b.root
+	local mark: { [string]: any } = {
+		why = why,
+		hero = b.hero,
+		team = b.team,
+		at = if root then `{math.round(root.Position.X)},{math.round(root.Position.Z)}` else nil,
+		health = if b.humanoid and b.humanoid.MaxHealth > 0
+			then math.round(b.humanoid.Health / b.humanoid.MaxHealth * 100)
+			else nil,
+	}
+	for key, value in data or {} do
+		mark[key] = value
+	end
+	TraceService.mark("bot.odd", mark)
 end
 
 -- The enemies of `team` within `reach` studs of `from`: heroes, and the rest (minions, Masters).
@@ -303,10 +347,35 @@ local function outside(b: Bot, goal: Vector3): Vector3
 	return front + (if out.Magnitude > 0.1 then out.Unit else -front.Unit) * (Config.Master.Zone + WARDEN_MARGIN + 1.5)
 end
 
--- Walks the bot towards `goal`, keeping out of a guarded enemy zone (outside): straight when nothing is in the way,
--- else along a path round the walls.
+-- Where `b` heads for `goal` when the straight way there runs into its guarded enemy zone: ROUND further round the
+-- zone's edge, the shorter way, ROUND_OUT outside it, so it goes round the zone instead of turning back at its edge
+-- every few steps (owner, 2026-11-29).
+local ROUND, ROUND_OUT = math.rad(25), 3
+local function around(b: Bot, goal: Vector3): Vector3
+	local enemy = MatchService.enemyOf(b.team)
+	local front = fronts[enemy]
+	if not front or covered[enemy] then
+		return goal
+	end
+	local from = HeroKit.flat((b.root :: BasePart).Position - front)
+	local to = HeroKit.flat(goal - front)
+	local way = to - from
+	local along = if way.Magnitude > 0.1 then math.clamp(-from:Dot(way) / way:Dot(way), 0, 1) else 0
+	local edge = Config.Master.Zone + WARDEN_MARGIN
+	if (from + way * along).Magnitude > edge then
+		return goal
+	end
+	local at = math.atan2(from.Z, from.X)
+	local turn = (math.atan2(to.Z, to.X) - at + math.pi) % (2 * math.pi) - math.pi
+	local angle = at + math.sign(turn) * math.min(math.abs(turn), ROUND)
+	local spot = front + Vector3.new(math.cos(angle), 0, math.sin(angle)) * (edge + ROUND_OUT)
+	return Vector3.new(spot.X, goal.Y, spot.Z)
+end
+
+-- Walks the bot towards `goal`, keeping out of a guarded enemy zone (outside, around): straight when nothing is in the
+-- way, else along a path round the walls.
 local function walkTo(b: Bot, goal: Vector3, now: number)
-	goal = outside(b, goal)
+	goal = around(b, outside(b, goal))
 	local root, humanoid = b.root :: BasePart, b.humanoid :: Humanoid
 	local flatGoal = Vector3.new(goal.X, root.Position.Y, goal.Z)
 	if HeroKit.flat(goal - root.Position).Magnitude < 1.5 then
@@ -346,6 +415,11 @@ local function walkTo(b: Bot, goal: Vector3, now: number)
 			if ok and path.Status == Enum.PathStatus.Success then
 				b.path = path:GetWaypoints()
 				b.waypoint = math.min(2, #b.path)
+			else
+				odd(b, "noPath", {
+					to = `{math.round(goal.X)},{math.round(goal.Z)}`,
+					status = if ok then path.Status.Name else "error",
+				})
 			end
 			b.finding = false
 		end)
@@ -593,7 +667,7 @@ local function strike(b: Bot, key: string, target: Target, gap: number, now: num
 		return false
 	end
 	if ranged(ability) then
-		if gap > ability.Range - 4 or not clear(root.Position, target.position) then
+		if gap > ability.Range - 4 or not clear(HeroKit.muzzle(root.Position), target.position) then
 			return false
 		end
 		local aim = if ability.ProjectileSpeed
@@ -623,7 +697,8 @@ local function brawl(b: Bot, target: Target, others: { Target }, now: number)
 	local kit = Config.Heroes[b.hero].Kit
 	local gap = gapTo(root, target)
 	local used = false
-	if target.hero then
+	-- The serpent it fights as a hero, with its whole kit.
+	if target.hero or target.instance:GetAttribute("Beast") then
 		used = strike(b, "R", target, gap, now)
 			or strike(b, "M2", target, gap, now)
 			or strike(b, "E", target, gap, now)
@@ -667,10 +742,14 @@ local function shoot(b: Bot, target: Target, others: { Target }, now: number)
 	local shot = kit.M1.Hits[1]
 	local offset = HeroKit.flat(target.position - root.Position)
 	local gap = gapTo(root, target)
-	local open = clear(root.Position, target.position)
+	-- Seen from where its shots leave, as they fly: from its root a spawn pad (2.2 high) stood in the way, so it walked
+	-- up and backed off by turns without a shot (owner, 2026-11-29).
+	local open = clear(HeroKit.muzzle(root.Position), target.position)
 	local away = if offset.Magnitude > 0.1 then -offset.Unit else -root.CFrame.LookVector
 	local used = false
-	if target.hero then
+	-- The serpent it fights as a hero, with its whole kit, and keeps as far from.
+	local big = target.hero or target.instance:GetAttribute("Beast") ~= nil
+	if big then
 		-- A vanishing trick (Kind "Vanish") goes nowhere: it only hides him from the hero who came too close.
 		used = (gap <= SETTINGS.Flee and maybe(b, "Dash", root.Position + away * (kit.Dash.Range or 0), now))
 			-- A rain of beams (Kind "Rain") falls where he stands, no shot that needs leading.
@@ -729,7 +808,7 @@ local function shoot(b: Bot, target: Target, others: { Target }, now: number)
 	end
 	local wanted = if not open or gap > shot.Range - 4 - (if b.mode == "walk" then SLACK else 0)
 		then "walk"
-		elseif target.hero and gap < SETTINGS.Keep + (if b.mode == "back" then SLACK else 0) then "back"
+		elseif big and gap < SETTINGS.Keep + (if b.mode == "back" then SLACK else 0) then "back"
 		else "circle"
 	local mode = settle(b, wanted, now)
 	if mode == "walk" then
@@ -857,19 +936,81 @@ local function engaged(b: Bot, heroes: { Target }, now: number): Target?
 	return answer or current
 end
 
--- The enemy hero at `b`'s own Master, within Defend studs of his zone, nearest to `b`; nil when none is.
+-- Whether `b` and the enemy hero `hero` fight: he or it struck the other in the last Busy seconds.
+local function busy(b: Bot, hero: Target, now: number): boolean
+	local owner = Actors.owner(hero.instance :: Model)
+	local by = owner and ProgressService.hurtBy(b.character :: Model, owner)
+	local on = ProgressService.hurtBy(hero.instance :: Model, b.actor)
+	return math.max(by or -math.huge, on or -math.huge) >= now - SETTINGS.Busy
+end
+
+-- The enemy hero of `heroes` within Sight `b` fights (busy), the one it fought already first; nil when none.
+local function fighting(b: Bot, heroes: { Target }, now: number): Target?
+	local fought = engaged(b, heroes, now)
+	if fought and busy(b, fought, now) then
+		return fought
+	end
+	for _, hero in sighted(heroes, (b.root :: BasePart).Position) do
+		if busy(b, hero, now) then
+			return hero
+		end
+	end
+	return nil
+end
+
+-- Where the serpent's key lies for `b`'s team (or anyone's) to take, out of a guarded enemy zone; nil when it does not.
+local function keySpot(b: Bot): Vector3?
+	local only = Workspace:GetAttribute("SerpentKeyFor")
+	local spot = Workspace:GetAttribute("SerpentKeySpot")
+	if
+		Workspace:GetAttribute("SerpentKey") ~= "Dropped"
+		or (only ~= nil and only ~= b.team)
+		or typeof(spot) ~= "Vector3"
+		or guarded(b, spot)
+	then
+		return nil
+	end
+	return spot
+end
+
+-- Whether `b`, DEFEND_FAR or more from the enemy `hero` at its own Master, leaves him to a bot of its team nearer him.
+local function leftToOthers(b: Bot, hero: Target, from: Vector3): boolean
+	local gap = HeroKit.flat(hero.position - from).Magnitude
+	if gap < DEFEND_FAR then
+		return false
+	end
+	for _, other in bots do
+		if
+			other ~= b
+			and other.team == b.team
+			and alive(other)
+			and HeroKit.flat(hero.position - (other.root :: BasePart).Position).Magnitude < gap
+		then
+			return true
+		end
+	end
+	return false
+end
+
+-- The enemy hero at `b`'s own Master, within Defend studs of his zone, nearest to `b`; the one it defends against
+-- already till he is DEFEND_SLACK studs further out (owner, 2026-11-29: one on the edge turned it between him and a
+-- minion by it every tick), and none it leaves to a bot of its team nearer him (leftToOthers). Nil when none is.
 local function raider(b: Bot, heroes: { Target }): Target?
 	local own = fronts[b.team]
 	if not own then
 		return nil
 	end
+	local from = (b.root :: BasePart).Position
 	local raiders = {}
 	for _, hero in heroes do
-		if HeroKit.flat(hero.position - own).Magnitude <= Config.Master.Zone + SETTINGS.Defend then
+		local reach = Config.Master.Zone + SETTINGS.Defend + (if hero.instance == b.defending then DEFEND_SLACK else 0)
+		if HeroKit.flat(hero.position - own).Magnitude <= reach and not leftToOthers(b, hero, from) then
 			table.insert(raiders, hero)
 		end
 	end
-	return nearest(raiders, (b.root :: BasePart).Position)
+	local found = nearest(raiders, from)
+	b.defending = if found then found.instance else nil
+	return found
 end
 
 -- The enemy Master, when `b` is within Siege studs of his zone's middle and its minions stand in that zone
@@ -1014,6 +1155,16 @@ local function shop(b: Bot)
 	end
 end
 
+-- Whether `b` can buy something worth a trip to its armory: the next item of its build, or a potion when it has none.
+local function wantsShop(b: Bot): boolean
+	if Items.count(b.actor, "HealthPotion") == 0 and Items.check(b.actor, "HealthPotion") then
+		return true
+	end
+	local step = b.actor:GetAttribute("BuildStep") or 1
+	local id = (SETTINGS.Builds[b.hero] or Items.build(b.hero, nil))[step]
+	return id ~= nil and id ~= "HealthPotion" and (Items.check(b.actor, id))
+end
+
 -- A bot drinks a potion when it is low and none is healing it.
 local function drink(b: Bot)
 	local humanoid = b.humanoid :: Humanoid
@@ -1141,6 +1292,19 @@ local function think(b: Bot, now: number): (string, Target?)
 	if retreat(b, root, now) then
 		return "heal", nil
 	end
+	-- Out of a fight with a hero, over to its armory stall nearby when it has something to buy there (Config.Bots).
+	local stall = buys() and nearestStall(b, root.Position)
+	if
+		stall
+		and HeroKit.flat(stall - root.Position).Magnitude <= SETTINGS.ShopTrip
+		and not ShopService.atShop(b.actor)
+		and #(enemiesNear(b.team, root.Position, SETTINGS.Sight)) == 0
+		and wantsShop(b)
+	then
+		b.aimFor = nil
+		walkTo(b, stall, now)
+		return "shop", nil
+	end
 	local all, enemies = enemiesNear(b.team, root.Position, math.huge)
 	local heroes = unguarded(b, all)
 	enemies = unguarded(b, enemies)
@@ -1158,8 +1322,41 @@ local function think(b: Bot, now: number): (string, Target?)
 		end
 	end
 	local doing = "hero"
-	local target = engaged(b, heroes, now) or raider(b, heroes)
-	if target then
+	-- The enemy's serpent, let loose at its Master, before anything else, wherever it is (owner, 2026-11-27).
+	local target = nil
+	local serpent = nil
+	for _, t in enemies do
+		if t.instance:GetAttribute("Beast") then
+			if t.instance:GetAttribute("Released") then
+				target = t
+				doing = "serpent"
+			else
+				serpent = t
+			end
+		end
+	end
+	-- With the key it lets the serpent loose at once; while another is about it waits (Config.Bots).
+	if b.actor:GetAttribute("SerpentKey") then
+		BeastService.release(b.actor)
+	end
+	-- Out of a fight with an enemy hero, the serpent's key, then the serpent itself, before all else (Config.Bots).
+	if not target then
+		target = fighting(b, heroes, now) or raider(b, heroes)
+		local key = if target then nil else keySpot(b)
+		if key then
+			b.prey, b.aimFor = nil, nil
+			walkTo(b, key, now)
+			return "key", nil
+		end
+		if not target and serpent then
+			target = serpent
+			doing = "beast"
+		end
+	end
+	target = target or engaged(b, heroes, now) or raider(b, heroes)
+	if doing == "serpent" or doing == "beast" then
+		b.prey = nil
+	elseif target then
 		b.prey = target.instance
 	elseif not nearest(sighted(heroes, root.Position), root.Position) then
 		-- With no enemy hero near, its lane (owner, 2026-11-25): the enemy Master once its minions stand at him, the
@@ -1204,14 +1401,19 @@ local function think(b: Bot, now: number): (string, Target?)
 	return "wait", nil
 end
 
--- Marks in the game's log what `b` does (`doing`, on `target`), when it changed or REPORT_EVERY seconds went by.
-local function report(b: Bot, doing: string, target: Target?, now: number)
-	local root = b.root
-	local name = if not target
+-- How the log names `target`.
+local function nameOf(target: Target?): string
+	return if not target
 		then "-"
 		elseif target.instance:IsA("BasePart") then `minion{target.instance:GetAttribute("Lane") or ""}`
 		elseif target.instance:GetAttribute("Master") then "Master"
 		else target.instance.Name
+end
+
+-- Marks in the game's log what `b` does (`doing`, on `target`), when it changed or REPORT_EVERY seconds went by.
+local function report(b: Bot, doing: string, target: Target?, now: number)
+	local root = b.root
+	local name = nameOf(target)
 	local mode = if target
 		then b.mode .. (if b.mode == "circle" then (if b.circle > 0 then "R" else "L") else "")
 		else ""
@@ -1240,6 +1442,50 @@ local function report(b: Bot, doing: string, target: Target?, now: number)
 		changes = b.changes,
 	})
 	b.reportKey, b.reportedAt, b.changes = key, now, 0
+end
+
+-- Watches `b` for losing its way ("bot.odd"): stuck, going nowhere for WATCH_TIME while it means to walk, or flapping,
+-- changing what it does or whom FLAP_COUNT times in FLAP_TIME, with what it changed between.
+local function watch(b: Bot, doing: string, target: Target?, now: number)
+	local root, humanoid = b.root, b.humanoid
+	if not root or not humanoid or STILL[doing] then
+		b.watchFrom, b.watchAt = nil, now
+		table.clear(b.flips)
+		return
+	end
+	local name = nameOf(target)
+	local key = `{doing}:{name}`
+	if key ~= b.watchKey then
+		b.watchKey = key
+		table.insert(b.flips, { at = now, key = key })
+		while b.flips[1] and now - b.flips[1].at > FLAP_TIME do
+			table.remove(b.flips, 1)
+		end
+		if #b.flips >= FLAP_COUNT then
+			local keys = {}
+			for _, flip in b.flips do
+				table.insert(keys, flip.key)
+			end
+			odd(b, "flap", { between = table.concat(keys, " "), seconds = math.round(now - b.flips[1].at) })
+			table.clear(b.flips)
+		end
+	end
+	local from = b.watchFrom
+	if
+		not from
+		or HeroKit.flat(root.Position - from).Magnitude >= WATCH_STEP
+		or humanoid.MoveDirection.Magnitude < 0.1
+	then
+		b.watchFrom, b.watchAt = root.Position, now
+	elseif now - b.watchAt >= WATCH_TIME then
+		odd(b, "stuck", {
+			doing = doing,
+			target = name,
+			gap = if target then math.round(gapTo(root, target)) else nil,
+			seconds = math.round(now - b.watchAt),
+		})
+		b.watchFrom, b.watchAt = root.Position, now
+	end
 end
 
 -- Carries a leaping or dashing bot along, or holds an ascending one up, as HeroControls does the player's hero.
@@ -1379,6 +1625,7 @@ local function addBot(team: string)
 		swingAt = 0,
 		focus = nil,
 		prey = nil,
+		defending = nil,
 		healing = false,
 		circle = if math.random() < 0.5 then 1 else -1,
 		circleAt = 0,
@@ -1389,6 +1636,11 @@ local function addBot(team: string)
 		reportKey = "",
 		reportedAt = -math.huge,
 		changes = 0,
+		watchFrom = nil,
+		watchAt = 0,
+		watchKey = "",
+		flips = {},
+		oddAt = {},
 	}
 	table.insert(bots, b)
 	task.spawn(spawnHero, b)
@@ -1518,6 +1770,7 @@ function BotService.start(layout: Layout, heroes: { [string]: { string } }?)
 				follow(b)
 				local doing, target = think(b, now)
 				report(b, doing, target, now)
+				watch(b, doing, target, now)
 			end, debug.traceback)
 			if not ok then
 				task.spawn(error, problem, 0)

@@ -497,6 +497,14 @@ local function buildCentre(map: Folder)
 	local centre = folder(map, "Centre")
 	disc(centre, Vector3.new(0, 0.1, 0), 26, 0.3, COLORS.Paving, Enum.Material.Pavement).CastShadow = false
 	kit(centre, "plateau", CFrame.new(0, 0, 0), byWidth("plateau", 30))
+	-- Its mesh's collision is hollow in places under its top, within 12 studs of its middle and up to 4.5 high: a hero
+	-- a leap, a dash or a blow put there was shut in (owner, 2026-11-27). An unseen solid fills it, just under its
+	-- lowest top (4.9) and within its sides (13 and more out).
+	local fill = disc(centre, Vector3.new(0, 4.8, 0), 12.5, 4.8, COLORS.Paving, Enum.Material.Pavement)
+	fill.Name = "Fill"
+	fill.Transparency = 1
+	fill.CastShadow = false
+	fill.CanTouch = false
 	for k, spot in
 		{ Vector3.new(26, 0, 17), Vector3.new(-26, 0, -17), Vector3.new(-26, 0, 17), Vector3.new(26, 0, -17) }
 	do

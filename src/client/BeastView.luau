@@ -16,6 +16,7 @@ local Debris = game:GetService("Debris")
 local GeometryService = game:GetService("GeometryService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
@@ -51,8 +52,11 @@ local HANG, BREACH = 0.6, { 1.2, 0.07 }
 local PITCH_UP, PITCH_DOWN = math.rad(80), math.rad(-50)
 -- The landing's dip and how fast it springs back, and the crossfade into a clip.
 local DIP, SPRING, BLEND = 0.35, 7, 0.25
--- How far the shaking reaches.
+-- How far the shaking reaches. Its first coming everyone feels as hard and hears its rumble, burst, landing and roar
+-- at ALL_VOLUME of their volume wherever they stand, besides them from where it comes (owner, 2026-11-29: everyone
+-- has to notice it come); one let loose is felt and heard near.
 local SHAKE_FAR = 140
+local ALL_VOLUME = 0.6
 -- Where the rocks' first crash is in the burst's recording, and where the roar swells in the roars' (measured by
 -- PlaybackLoudness).
 local BURST_FROM, ROAR_FROM = 1, 0.5
@@ -64,9 +68,9 @@ local CLIMBS, FEEL, CLIMB = { "dais", "dais_blue" }, 0.4, 10
 -- The serpent lies on them part by part, as a snake does (owner, 2026-11-27: no part of it in the air): its base, where
 -- its neck rises, tilts with what is under it BASE_FEEL studs before and behind, at most BASE_TILT (radians), its neck
 -- kept upright; each joint of its coil bends up or down, at most DRAPE, so the next lies as high over what is under it
--- (LINK_FEEL studs either way) as on flat ground; and its neck rises or sinks with what is under its head, at most
--- NECK_RISE studs.
-local BASE_FEEL, BASE_TILT, LINK_FEEL, DRAPE, NECK_RISE = 4, math.rad(35), 1.5, math.rad(55), 6
+-- (LINK_FEEL studs either way) as on flat ground; and its neck bends up or down, at most NECK_BEND (radians), so its
+-- head rises or sinks with what is under it (owner, 2026-11-27: moved up instead, its neck came loose of its body).
+local BASE_FEEL, BASE_TILT, LINK_FEEL, DRAPE, NECK_BEND = 4, math.rad(35), 1.5, math.rad(55), math.rad(40)
 -- Its bar, as a hero's (HeroBars, owner 2026-11-26): the size, how high over its top, its colours (the earth's,
 -- neither team's) and how far off it shows.
 local BAR_WIDTH, BAR_HEIGHT, BAR_NAME, BAR_OVER, BAR_FAR = 132, 16, 18, 3, 75
@@ -148,6 +152,9 @@ type Show = {
 	trail: ParticleEmitter,
 	bulge: BasePart?,
 	rumble: Sound?,
+	-- Its first coming, felt and heard all over the arena, and its rumble heard so.
+	loud: boolean,
+	rumbleAll: Sound?,
 	floor: { cut: { BasePart }, whole: { BasePart }, hidden: { BasePart } }?,
 	pit: { BasePart },
 	burstDone: boolean,
@@ -210,14 +217,33 @@ local function sound(id: string, at: Vector3, volume: number, start: number?, le
 	return s
 end
 
--- Shakes the camera by `strength` (HeroCamera's studs) at `at`'s distance, for `duration` seconds.
-local function shake(at: Vector3, strength: number, duration: number)
+-- `id` heard alike all over the arena, at `volume`, from `start` seconds in, fading out `length` seconds later.
+local function everywhere(id: string, volume: number, start: number?, length: number?): Sound
+	local s = Instance.new("Sound")
+	s.SoundId = id
+	s.Volume = volume
+	s.SoundGroup = Preferences.group("Effects")
+	s.TimePosition = start or 0
+	s.Parent = SoundService
+	s:Play()
+	if length then
+		task.delay(length, function()
+			TweenService:Create(s, TweenInfo.new(0.4), { Volume = 0 }):Play()
+		end)
+	end
+	Debris:AddItem(s, (length or 19.5) + 0.5)
+	return s
+end
+
+-- Shakes the camera by `strength` (HeroCamera's studs) at `at`'s distance, for `duration` seconds; as hard far off as
+-- near when `all`.
+local function shake(at: Vector3, strength: number, duration: number, all: boolean?)
 	local camera = Workspace.CurrentCamera
 	if not camera then
 		return
 	end
 	local away = (camera.CFrame.Position - at).Magnitude
-	local near = math.clamp(1 - away / SHAKE_FAR, 0.15, 1)
+	local near = if all then 1 else math.clamp(1 - away / SHAKE_FAR, 0.15, 1)
 	HeroCamera.shake(strength * near, duration)
 end
 
@@ -617,8 +643,17 @@ local function drape(s: Show, dt: number, sink: number)
 		end
 		local ground = settle(d.ground, groundAt(params, head.Position, s.look, LINK_FEEL, base))
 		d.ground = ground
-		local rise = math.clamp(ground - base, -NECK_RISE, NECK_RISE)
-		neck.Transform = CFrame.new(hinge:VectorToObjectSpace(Vector3.new(0, rise, 0))) * neck.Transform
+		local reach = head.Position - upright.Position
+		local flat = Vector3.new(reach.X, 0, reach.Z)
+		if flat.Magnitude > 0.1 then
+			local rise = ground - base
+			local bend = math.atan2(reach.Y + rise, flat.Magnitude) - math.atan2(reach.Y, flat.Magnitude)
+			bend = math.clamp(bend, -NECK_BEND, NECK_BEND)
+			upright = CFrame.new(upright.Position)
+				* CFrame.fromAxisAngle(flat.Unit:Cross(Vector3.yAxis), bend)
+				* upright.Rotation
+			neck.Transform = hinge:Inverse() * upright
+		end
 	end
 end
 
@@ -1056,11 +1091,18 @@ local function burst(s: Show)
 	if s.rumble then
 		TweenService:Create(s.rumble, TweenInfo.new(2.5), { Volume = 0 }):Play()
 	end
+	if s.rumbleAll then
+		TweenService:Create(s.rumbleAll, TweenInfo.new(2.5), { Volume = 0 }):Play()
+	end
 	sound(Assets.BeastBurst, centre, 2.2, BURST_FROM, 4)
 	sound(Assets.FightBoom, centre, 1.4)
 	sound(Assets.RockBreak, centre, 1.8)
 	sound(Assets.GlassShards, centre, 0.9)
-	shake(centre, 2.2, 0.9)
+	if s.loud then
+		everywhere(Assets.BeastBurst, 2.2 * ALL_VOLUME, BURST_FROM, 4)
+		everywhere(Assets.FightBoom, 1.4 * ALL_VOLUME)
+	end
+	shake(centre, 2.2, 0.9, s.loud)
 	s.model.Parent = s.holder
 	s.trail.Enabled = true
 end
@@ -1087,14 +1129,20 @@ local function land(s: Show)
 	sound(Assets.DeepThud, at, 2)
 	sound(Assets.RockBreak, at, 1.4)
 	sound(Assets.FightBoom, at, 1)
-	shake(at, 2.6, 0.7)
+	if s.loud then
+		everywhere(Assets.DeepThud, 2 * ALL_VOLUME)
+	end
+	shake(at, 2.6, 0.7, s.loud)
 end
 
 local function roar(s: Show)
 	s.roared = true
 	local at = Vector3.new(s.land.X, s.top, s.land.Z)
 	sound(Assets.BeastRoar, at, 2, ROAR_FROM, 2.8)
-	shake(at, 0.9, 1.4)
+	if s.loud then
+		everywhere(Assets.BeastRoar, 2 * ALL_VOLUME, ROAR_FROM, 2.8)
+	end
+	shake(at, 0.9, 1.4, s.loud)
 	dustRing(s.holder, at, 4, 16, 30, EARTH)
 end
 
@@ -1164,7 +1212,7 @@ local function step(s: Show, dt: number)
 		s.sparks.Rate = 25 * progress
 		if now - s.lastShake > 0.25 then
 			s.lastShake = now
-			shake(centre, 0.12 + 0.5 * progress, 0.4)
+			shake(centre, 0.12 + 0.5 * progress, 0.4, s.loud)
 		end
 		for _, b in s.pebbles do
 			if b.resting and rng:NextNumber() < dt * (1 + 9 * progress) then
@@ -1452,6 +1500,8 @@ local function begin(beast: Model)
 		trail = nil :: any,
 		bulge = nil,
 		rumble = nil,
+		loud = not beast:GetAttribute("Released"),
+		rumbleAll = nil,
 		floor = nil,
 		pit = {},
 		burstDone = false,
@@ -1542,12 +1592,13 @@ local function begin(beast: Model)
 	s.segments = buildCracks(holder, centre, top, true, 1)
 	buildPit(s)
 	if Workspace:GetServerTimeNow() < burstAt then
+		local grow = TweenInfo.new(s.rumbleFor, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 		s.rumble = sound(Assets.BeastRumble, centre, 0, 0, s.rumbleFor + 2.5)
-		TweenService
-			:Create(s.rumble :: Sound, TweenInfo.new(s.rumbleFor, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-				Volume = 2.5,
-			})
-			:Play()
+		TweenService:Create(s.rumble :: Sound, grow, { Volume = 2.5 }):Play()
+		if s.loud then
+			s.rumbleAll = everywhere(Assets.BeastRumble, 0, 0, s.rumbleFor + 2.5)
+			TweenService:Create(s.rumbleAll :: Sound, grow, { Volume = 2.5 * ALL_VOLUME }):Play()
+		end
 	end
 	model:PivotTo(CFrame.new(centre - Vector3.new(0, DEPTH, 0)))
 	s.bar = healthBar(s)

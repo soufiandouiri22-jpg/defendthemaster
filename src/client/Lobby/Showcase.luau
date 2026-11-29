@@ -22,6 +22,7 @@ local Workspace = game:GetService("Workspace")
 local Assets = require(ReplicatedStorage.Shared.Assets)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Emote = require(ReplicatedStorage.Shared.Emote)
+local EmoteSong = require(script.Parent.Parent.EmoteSong)
 local HeroSounds = require(script.Parent.Parent.HeroSounds)
 local LightningEffects = require(script.Parent.Parent.LightningEffects)
 local Motion = require(ReplicatedStorage.Shared.Motion)
@@ -68,6 +69,9 @@ type Entry = {
 }
 
 local current: Entry? = nil
+-- The dance on the podium whose song plays, and that song (EmoteSong).
+local sung: Emote.Dance? = nil
+local song: EmoteSong.Song? = nil
 local wanted = ""
 local busy = false
 local holding = false
@@ -1081,6 +1085,12 @@ function Showcase.start()
 				c.dance = nil
 				rest(c)
 			end
+		end
+		local dancing = if c then c.dance else nil
+		if dancing ~= sung then
+			EmoteSong.stop(song)
+			sung = dancing
+			song = if dancing then EmoteSong.play(dancing.id) else nil
 		end
 	end)
 	ProfileClient.watch(function(data)

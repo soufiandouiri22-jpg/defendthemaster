@@ -4,7 +4,8 @@
 -- player's client marks (ReplicatedFirst.Trace, over Net.Trace), each with the server's clock. Every FLUSH seconds,
 -- and as the server closes, what came in since goes as one entry into the DataStore STORE, keyed by the time, the
 -- server and a count ("20261101-012345_1a2b3c4d_007"), which Tools/trace.py reads through Open Cloud and lays out
--- as one timeline. Not in Studio (no DataStores there): with the Workspace attribute "TracePrint" it prints instead.
+-- as one timeline. Not in Studio (no DataStores there): with the Workspace attribute "TracePrint" it prints instead,
+-- everything when it is ticked, else only the kinds that begin with one of its comma-separated words ("beast,key").
 
 local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
@@ -46,7 +47,14 @@ local function add(entry: any)
 		dropped += 1
 	end
 	table.insert(entries, entry)
-	if studio and Workspace:GetAttribute("TracePrint") == true then
+	local shown = if studio then Workspace:GetAttribute("TracePrint") else nil
+	local wanted = shown == true
+	if type(shown) == "string" then
+		for prefix in string.gmatch(shown, "[^,%s]+") do
+			wanted = wanted or string.sub(entry.k, 1, #prefix) == prefix
+		end
+	end
+	if wanted then
 		print("[Trace]", entry.p or "server", entry.k, if entry.d then HttpService:JSONEncode(entry.d) else "")
 	end
 end

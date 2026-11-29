@@ -4,7 +4,8 @@
 -- the bounty, and the other enemies who hurt him within KillCredit seconds share the assist. Bots (Actors) level up the
 -- same way, and spend their points themselves (ProgressService.raise). Every hero's death is told to the clients
 -- (Net.Kill, see `announce`) with the one call it earns (Config.Kills), and counted on the player or bot for the
--- scoreboard: "Kills" for the killing blow, "Assists" for the others who hurt him, "Deaths" for every death.
+-- scoreboard: "Kills" for the killing blow, "Assists" for the others who hurt him, "Deaths" for every death; and
+-- marked in the game's log ("hero.kill", MatchLog).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17,6 +18,7 @@ local Economy = require(script.Parent.Economy)
 local Actors = require(script.Parent.Actors)
 local MatchService = require(script.Parent.MatchService)
 local TestGround = require(script.Parent.TestGround)
+local TraceService = require(script.Parent.TraceService)
 
 local SETTINGS = Config.Progress
 
@@ -350,6 +352,27 @@ function ProgressService.heroDied(character: Model, player: Instance, position: 
 	player:SetAttribute("KillsSinceDeath", 0)
 	player:SetAttribute("DeathsSinceKill", (player:GetAttribute("DeathsSinceKill") or 0) + 1)
 	local wait = respawnTime(player)
+	local names = {}
+	for _, actor in assists do
+		local by = Actors.character(actor)
+		table.insert(names, if by then by.Name else actor.Name)
+	end
+	local killedBy = if killer then Actors.character(killer) else nil
+	TraceService.mark("hero.kill", {
+		victim = character.Name,
+		team = character:GetAttribute("Team"),
+		level = Leveling.level(player :: any),
+		by = if killedBy
+			then killedBy.Name
+			elseif byWarden and warden then "Warden"
+			elseif byMinion then "Minion"
+			elseif byMaster then "Master"
+			else "-",
+		assists = if #names > 0 then table.concat(names, " ") else nil,
+		worth = if killer then worth else nil,
+		wait = math.round(wait),
+		at = `{math.round(position.X)},{math.round(position.Z)}`,
+	})
 	character:SetAttribute("RespawnAt", Workspace:GetServerTimeNow() + wait)
 	-- Whom his camera follows until he is back (the client's HeroCamera): the enemy hero who killed him, the Master or
 	-- the warden statue.

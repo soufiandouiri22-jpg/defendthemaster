@@ -106,9 +106,14 @@ end
 -- Config.Account.AlwaysNew, whenever they come into the lobby from outside the game (not back from a match).
 local function makeNew(player: Player, data: Profile.Data)
 	local fresh = Places.isLobby() and player:GetJoinData().TeleportData == nil
-	local new = if RunService:IsStudio()
+	local always = if RunService:IsStudio()
 		then Workspace:GetAttribute("TestNewPlayer") == true
-		else fresh and table.find(Config.Account.AlwaysNew, player.UserId) ~= nil
+		else table.find(Config.Account.AlwaysNew, player.UserId) ~= nil
+	local new = always and (fresh or RunService:IsStudio())
+	-- One no longer made new is past his first matches again.
+	if not always then
+		data.NewAt = nil
+	end
 	if new then
 		data.NewAt = data.Stats.Games
 		data.SeenHints = {}
@@ -136,6 +141,18 @@ local function allHeroes(player: Player, data: Profile.Data)
 	if table.find(Config.Account.AllHeroes, player.UserId) then
 		for name in Config.Heroes do
 			data.Heroes[name] = true
+		end
+	end
+end
+
+-- The accounts of Config.Account.AllEmotes own every emote, the first match's too, whenever they come in, to try them
+-- all (owner, 2026-11-27).
+local function allEmotes(player: Player, data: Profile.Data)
+	if table.find(Config.Account.AllEmotes, player.UserId) then
+		for id, emote in Config.Emotes.List do
+			if not emote.Default then
+				data.Emotes[id] = true
+			end
 		end
 	end
 end
@@ -168,6 +185,7 @@ local function load(player: Player)
 	welcome(player, profile.Data)
 	makeNew(player, profile.Data)
 	allHeroes(player, profile.Data)
+	allEmotes(player, profile.Data)
 	testEmotes(profile.Data)
 	sessions[player] = profile
 	player:SetAttribute("ProfileLoaded", true)

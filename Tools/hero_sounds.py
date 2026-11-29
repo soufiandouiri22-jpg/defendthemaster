@@ -537,7 +537,7 @@ ENTRANCES = {
     "KatanaSwordsman": "RA-KAT-079",
     "Gunslinger": "RA-GSL-068",
     "ArenaFighter": "RA-ARF-055",
-    "Lancer": "RA-LAN-050",
+    "Lancer": "RA-LAN-073",
     "CelestialCaster": "RA-CLC-052",
     "TwinbladeFighter": "RA-TBF-074",
     "GreataxeBerserker": "RA-GBK-070",
@@ -545,6 +545,9 @@ ENTRANCES = {
 }
 # Every entrance's sounds, its steps too, play this much as loud as their cues say (owner, 2026-11-25: 30% softer).
 ENTRANCE_VOLUME = 0.7
+# Entrances no hero makes any more whose recordings stay in the uploaded file where they were, unplayed, so its
+# regions keep matching: Renka's Battle Rally, its sound too much (owner, 2026-11-27).
+ENTRANCE_KEPT = {"Lancer": "RA-LAN-050"}
 
 # The entrances the packs left with only footsteps (or too soft) get their own pack's recordings (owner, 2026-11-25: every entrance
 # sounds), played from that pack's uploaded file, so none needed another upload: (seconds into the clip, recordings,
@@ -749,14 +752,17 @@ def build_entrances():
     for name, clip_id in ENTRANCES.items():
         pack = PACKS[name]
         sound_map = load(pack)
-        only = {**pack, "clips": [clip_id], "extra": {}, "mute": [], "same_cues": {}, "keep": [], "keep_in": {}}
-        clips[clip_id] = select(only, sound_map)[0][clip_id]
-        for cue in clips[clip_id]:
-            for sound_id in cue.get("sounds", []):
-                if sound_id not in regions:
-                    samples = recording(pack, sound_map, sound_id)
-                    regions[sound_id] = [round(len(data) / 2 / RATE, 4), round(len(samples) / 2 / RATE, 4)]
-                    data += samples + silence
+        for each in [ENTRANCE_KEPT[name], clip_id] if name in ENTRANCE_KEPT else [clip_id]:
+            only = {**pack, "clips": [each], "extra": {}, "mute": [], "same_cues": {}, "keep": [], "keep_in": {}}
+            cues = select(only, sound_map)[0][each]
+            if each == clip_id:
+                clips[clip_id] = cues
+            for cue in cues:
+                for sound_id in cue.get("sounds", []):
+                    if sound_id not in regions:
+                        samples = recording(pack, sound_map, sound_id)
+                        regions[sound_id] = [round(len(data) / 2 / RATE, 4), round(len(samples) / 2 / RATE, 4)]
+                        data += samples + silence
         for time, sounds, volume in ENTRANCE_EXTRA.get(name, []):
             clips[clip_id].append({"time": time, "volume": volume, "sounds": list(sounds), "bank": name})
         clips[clip_id].sort(key=lambda c: c["time"])

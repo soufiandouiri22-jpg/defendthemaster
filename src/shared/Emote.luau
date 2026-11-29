@@ -1,5 +1,6 @@
--- Dances an emote (Config.Emotes) on a hero's Motion: its `Start` once if it has one, then its clip, over and over
--- unless it plays `Once`; in place, so he dances where he stands. Another clip played over him (an attack) ends it.
+-- Dances an emote (Config.Emotes) on a hero's Motion: its `Start` once if it has one, then its clip once, as Groove
+-- always did (owner, 2026-11-27: Box Step went on and on); in place, so he dances where he stands. Another clip played
+-- over him (an attack) ends it.
 
 local Config = require(script.Parent.Config)
 local Motion = require(script.Parent.Motion)
@@ -16,12 +17,8 @@ Emote.FADE = FADE
 export type Dance = { motion: Motion.Motion, id: string, clip: string }
 
 local function start(dance: Dance, clip: string)
-	local emote = SETTINGS.List[dance.id]
 	dance.clip = clip
 	dance.motion:play(clip, 1, nil, true)
-	if clip == emote.Motion and not emote.Once then
-		dance.motion:keepPlaying()
-	end
 end
 
 -- Starts emote `id` on `motion`, or nil when there is no such emote.
