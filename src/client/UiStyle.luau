@@ -54,6 +54,9 @@ end
 
 -- The blocks along the bottom (the hero's panel, the ability bar) at this share of their drawn size.
 UiStyle.BottomScale = 0.76
+-- The lobby's left column (the profile card, the party panel) at this share of its drawn size, so the party's heroes
+-- behind the player stand clear of it.
+UiStyle.SideScale = 0.85
 
 -- Draws `frame` at `scale` of its size, round its anchor point.
 function UiStyle.shrink(frame: GuiObject, scale: number)

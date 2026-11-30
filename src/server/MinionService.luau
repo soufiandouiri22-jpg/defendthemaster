@@ -96,6 +96,8 @@ type Minion = {
 	-- The enemy heroes who attacked it, one of its heroes or its Master, and until when each comes first.
 	callers: { [Model]: number },
 	nextAttack: number,
+	-- When it last struck the enemy Master (MinionService.struckMaster, for his wardens).
+	struckMaster: number?,
 	-- The player or bot (Actors) who hit it last.
 	lastHitBy: Instance?,
 	dead: boolean,
@@ -382,6 +384,9 @@ end
 
 local function attack(m: Minion, t: Target, gap: number, now: number)
 	m.nextAttack = now + m.stats.Interval
+	if t:GetAttribute("Master") then
+		m.struckMaster = os.clock()
+	end
 	if m.kind == "Spitter" then
 		local travel = math.max(0.1, gap / (m.stats.SpitSpeed or 40))
 		attackEvent:FireAllClients(m.root, t, travel)
@@ -648,6 +653,12 @@ function findPath(from: Vector3, to: Vector3, quiet: boolean?): { Vector3 }
 		warn("[MinionService] no path from", from, "to", to, problem or path.Status)
 	end
 	return { flat(from), flat(to) }
+end
+
+-- When the minion whose root is `root` last struck the enemy Master (os.clock), nil if it never did.
+function MinionService.struckMaster(root: BasePart): number?
+	local m = byRoot[root]
+	return m and m.struckMaster
 end
 
 -- Damage to the minion whose root is `root`, from `player` (the bounty goes to the player who lands the last hit); the

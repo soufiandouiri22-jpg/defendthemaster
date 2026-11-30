@@ -34,7 +34,8 @@ local MODE_NAMES = { QuickPlay = "QUICK PLAY", Ranked = "RANKED" }
 
 local function profileCard(page: Frame)
 	local player = Players.LocalPlayer
-	local _, inner = UiStyle.panel(page, UDim2.fromOffset(520, 300), UDim2.fromOffset(40, 0))
+	local card, inner = UiStyle.panel(page, UDim2.fromOffset(520, 300), UDim2.fromOffset(40, 0))
+	UiStyle.shrink(card, UiStyle.SideScale)
 	Widgets.avatar(inner, player.UserId, 150, UDim2.fromOffset(18, 18))
 	local name = Widgets.label(inner, player.DisplayName, 42, C.Ink, "Left")
 	name.Size = UDim2.fromOffset(320, 48)
@@ -80,6 +81,7 @@ local function passCard(page: Frame, api: any)
 		Pass.name((Pass.current(Workspace:GetServerTimeNow()))),
 		26
 	)
+	UiStyle.shrink(outer, 0.9)
 	local level = Widgets.label(inner, "LEVEL 1", 26, C.Ink, "Left")
 	level.Size = UDim2.fromOffset(140, 30)
 	level.Position = UDim2.fromOffset(20, 104)

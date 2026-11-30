@@ -83,14 +83,29 @@ local function radiusOf(model: Instance): number
 	return model:GetAttribute("Radius") or 1.5
 end
 
--- Whether an enemy minion stands anywhere in `team`'s Master's zone, in either warden's half: then neither of them
--- burns a hero, so a hero knows he is safe while one of them burns a minion (owner, 2026-11-25).
-local function minionsIn(team: string): boolean
+-- Whether the enemy minion `root` is `side`'s to burn: in its half of the zone, or within its reach and striking their
+-- Master from outside the zone, as a hero may (owner, 2026-11-29: a Master on his zone's edge was struck by minions in
+-- the middle that no warden burnt, while it would have burnt a hero there).
+local function minionFor(side: Side, root: Instance, now: number): boolean
+	if not liveMinion(root, side.team) then
+		return false
+	end
+	local position = (root :: BasePart).Position
+	if inZone(side, position, Config.Minions.Radius) then
+		return true
+	end
+	local at = MinionService.struckMaster(root :: BasePart)
+	return at ~= nil and now - at <= SETTINGS.Forget and inReach(side, position)
+end
+
+-- Whether an enemy minion is either warden's of `team` to burn: then neither of them burns a hero, so a hero knows he
+-- is safe while one of them burns a minion (owner, 2026-11-25).
+local function minionsIn(team: string, now: number): boolean
 	local minions = Workspace:FindFirstChild("Minions")
 	for _, side in sides do
 		if side.team == team then
 			for _, root in if minions then minions:GetChildren() else {} do
-				if liveMinion(root, team) and inZone(side, (root :: BasePart).Position, Config.Minions.Radius) then
+				if minionFor(side, root, now) then
 					return true
 				end
 			end
@@ -99,13 +114,13 @@ local function minionsIn(team: string): boolean
 	return false
 end
 
--- Whether `side` keeps its beam on `target`: a minion while it is in the zone, a hero while he is in it or strikes
--- their Master from outside it and no enemy minion is in the zone.
+-- Whether `side` keeps its beam on `target`: a minion while it is its to burn (minionFor), a hero while he is in the
+-- zone or strikes their Master from outside it and no enemy minion is to be burnt.
 local function keeps(side: Side, target: Instance, now: number): boolean
 	if target:IsA("BasePart") then
-		return liveMinion(target, side.team) and inZone(side, target.Position, Config.Minions.Radius)
+		return minionFor(side, target, now)
 	end
-	if not liveHero(target, side.team) or minionsIn(side.team) then
+	if not liveHero(target, side.team) or minionsIn(side.team, now) then
 		return false
 	end
 	local model = target :: Model
@@ -113,22 +128,22 @@ local function keeps(side: Side, target: Instance, now: number): boolean
 	return inReach(side, position) and (inZone(side, position, radiusOf(model)) or striking(side, model, now))
 end
 
--- Whom `side` takes next: the enemy minion in the zone nearest its middle, else, with no enemy minion in the other
--- half either, the enemy hero there nearest it, else the nearest enemy hero who strikes their Master from outside; nil
--- when there is none.
+-- Whom `side` takes next: the enemy minion its to burn (minionFor) nearest the zone's middle, else, with no enemy
+-- minion for the other warden either, the enemy hero in the zone nearest it, else the nearest enemy hero who strikes
+-- their Master from outside; nil when there is none.
 local function choose(side: Side, now: number): Instance?
 	local best: Instance? = nil
 	local bestGap = math.huge
 	local minions = Workspace:FindFirstChild("Minions")
 	for _, root in if minions then minions:GetChildren() else {} do
-		if liveMinion(root, side.team) and inZone(side, (root :: BasePart).Position, Config.Minions.Radius) then
+		if minionFor(side, root, now) then
 			local gap = HeroKit.flat((root :: BasePart).Position - side.front).Magnitude
 			if gap < bestGap then
 				best, bestGap = root, gap
 			end
 		end
 	end
-	if best or minionsIn(side.team) then
+	if best or minionsIn(side.team, now) then
 		return best
 	end
 	local outside: Instance? = nil

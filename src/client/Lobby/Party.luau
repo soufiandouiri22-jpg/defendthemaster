@@ -255,8 +255,16 @@ local function invitation(gui: ScreenGui, from: number, name: string)
 end
 
 function Party.build(page: Frame, api: any)
-	-- `page` is the Play page's column (PlayPage), the player's card above.
-	local _, inner, body = Widgets.panel(page, UDim2.fromOffset(380, 590), UDim2.fromOffset(40, 314), nil, "PARTY", 32)
+	-- `page` is the Play page's column (PlayPage), the player's card (300 high) above.
+	local outer, inner, body = Widgets.panel(
+		page,
+		UDim2.fromOffset(380, 590),
+		UDim2.fromOffset(40, 300 * UiStyle.SideScale + 14),
+		nil,
+		"PARTY",
+		32
+	)
+	UiStyle.shrink(outer, UiStyle.SideScale)
 	local rows = UiStyle.frame(body, UDim2.new(1, -24, 1, -12), UDim2.fromOffset(12, 0))
 	rows.BackgroundTransparency = 1
 	Widgets.list(rows, "Vertical", 8)

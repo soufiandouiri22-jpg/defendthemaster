@@ -85,9 +85,11 @@ type Bot = {
 	pathAt: number,
 	finding: boolean,
 	move: Move?,
-	-- Where it stood STUCK_TIME ago, and until when it takes a path even where the way looks clear.
+	-- Where it stood STUCK_TIME ago and where it headed then, and until when it takes a path even where the way looks
+	-- clear.
 	checkAt: number,
 	checkFrom: Vector3,
+	checkGoal: Vector3?,
 	detourUntil: number,
 	-- Until when it holds its next ability and its next swing, and the enemy hero it last turned on.
 	calmUntil: number,
@@ -173,8 +175,9 @@ local DEFEND_SLACK, DEFEND_FAR = 15, 60
 local WATCH_TIME, WATCH_STEP = 4, 3
 local FLAP_COUNT, FLAP_TIME = 6, 6
 local ODD_GAP = 15
--- What a bot does standing still, as it should: never stuck then.
-local STILL = { dead = true, cards = true, buy = true, heal = true, wait = true, leap = true }
+-- What a bot does standing still, as it should: never stuck then. Not going back to heal or to buy, which it walks to
+-- and is watched in (it stands still for them only on its pad or by its stall, where it does not mean to walk).
+local STILL = { dead = true, cards = true, wait = true, leap = true }
 
 -- A minion's root is moved by the server, not by physics, so its velocity is measured from where it was a moment ago.
 local seen: { [BasePart]: { at: Vector3, time: number, velocity: Vector3 } } = setmetatable({}, { __mode = "k" }) :: any
@@ -384,11 +387,16 @@ local function walkTo(b: Bot, goal: Vector3, now: number)
 		humanoid:Move(Vector3.zero)
 		return
 	end
+	-- Stuck too when it heads for the same goal and comes no nearer, so one that slides and hops against a wall's corner
+	-- takes a path round it (owner, 2026-11-29: Corvin stood two minutes against a broken pillar, walking back to heal).
 	if now - b.checkAt >= STUCK_TIME then
-		if (root.Position - b.checkFrom).Magnitude < STUCK_STEP then
+		local moved = HeroKit.flat(root.Position - b.checkFrom).Magnitude
+		local same = b.checkGoal and HeroKit.flat(b.checkGoal - goal).Magnitude < PATH_SLACK
+		local nearer = HeroKit.flat(goal - b.checkFrom).Magnitude - HeroKit.flat(goal - root.Position).Magnitude
+		if moved < STUCK_STEP or (same and nearer < STUCK_STEP) then
 			b.detourUntil = now + DETOUR
 		end
-		b.checkAt, b.checkFrom = now, root.Position
+		b.checkAt, b.checkFrom, b.checkGoal = now, root.Position, goal
 	end
 	if now >= b.detourUntil and clear(root.Position, flatGoal) then
 		b.path = {}
@@ -1585,7 +1593,7 @@ local function spawnHero(b: Bot)
 	b.character, b.humanoid, b.root = character, humanoid, root
 	b.path, b.waypoint, b.pathGoal, b.move = {}, 1, nil, nil
 	b.healing = false
-	b.checkAt, b.checkFrom, b.detourUntil = os.clock(), root.Position, 0
+	b.checkAt, b.checkFrom, b.checkGoal, b.detourUntil = os.clock(), root.Position, nil, 0
 	Actors.setCharacter(b.actor, character)
 	CombatService.track(b.actor, character)
 	HeroService.enlist(character)

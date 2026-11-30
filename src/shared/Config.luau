@@ -148,11 +148,12 @@ Config.Master = {
 -- 2026-11-25; WardenService, the client's WardenView): each burns one enemy at a time with red lasers from its eyes,
 -- which always strike, through everything. Each only into its own half of their Master's zone (Master.Zone round his
 -- dais's front, halved by the line from it to the arena's middle), so never both on one enemy (owner, 2026-11-25):
--- enemy minions there first, else enemy heroes there; an enemy hero who strikes their Master from outside it on its
--- side too. Neither burns a hero while an enemy minion stands anywhere in the zone, in either half (owner,
--- 2026-11-25: one burning a minion means a hero is safe). Once it has one, it keeps the beam on him
--- until he dies or leaves its half; a hero who struck their Master from outside it until he has not for `Forget`
--- seconds, and it never reaches further than `Reach` studs from the dais's front.
+-- enemy minions there first, else enemy heroes there; an enemy minion or hero who strikes their Master from outside it
+-- on its side too (minions since 2026-11-29, owner: a Master on his zone's edge was struck by minions no warden burnt).
+-- Neither burns a hero while an enemy minion is theirs to burn, in either half (owner, 2026-11-25: one burning a
+-- minion means a hero is safe). Once it has one, it keeps the beam on him until he dies or leaves its half; one who
+-- struck their Master from outside it until he has not for `Forget` seconds, and it never reaches further than `Reach`
+-- studs from the dais's front.
 -- No shots but one beam that stays on him and drains his health, as a real laser (owner, 2026-11-25): on each new
 -- target it gathers its light for `Charge` seconds, as long as the laser sound's burst (Assets.WardenLaserLoop), so
 -- the beam comes with its sound and a hero who stepped in has time to step back (owner, 2026-11-25), then the beam
@@ -311,8 +312,8 @@ Config.Beast = {
 	},
 }
 
--- Coins, in League of Legends' proportions (a hero kill is worth 14 Melee or 21 Spitter last hits, a legendary item
--- about ten kills): every hero starts with enough for one or two small items in the buy phase (Config.Match), earns
+-- Coins, in League of Legends' proportions (a hero kill is worth 13 last hits, every minion 23 since 2026-11-29 by
+-- the owner, a legendary item about ten kills): every hero starts with enough for one or two small items in the buy phase (Config.Match), earns
 -- `Passive` coins every second once the fight began, and more by last hits on minions and by killing enemy heroes.
 -- A hero's bounty, what his killer earns: `HeroBounty` at first; less after he died again without a kill in between
 -- (`DeathBounty`, by those deaths: one, two or more), and `StreakBounty` more for every kill past the first since he
@@ -1077,14 +1078,14 @@ Config.Minions = {
 	},
 	-- A Melee minion's bite is physical damage, a Spitter's spit magic (Config.Items: Armor and Resist).
 	Kinds = {
-		Melee = { Health = 450, Damage = 12, Interval = 1.25, Range = 1.2, Speed = 11, Bounty = 21, Magic = false },
+		Melee = { Health = 450, Damage = 12, Interval = 1.25, Range = 1.2, Speed = 11, Bounty = 23, Magic = false },
 		Spitter = {
 			Health = 280,
 			Damage = 22,
 			Interval = 1.6,
 			Range = 18,
 			Speed = 11,
-			Bounty = 14,
+			Bounty = 23,
 			SpitSpeed = 45,
 			Magic = true,
 		},
