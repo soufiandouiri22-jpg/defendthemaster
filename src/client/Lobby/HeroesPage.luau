@@ -1,7 +1,8 @@
--- The heroes' page (design 11): every hero of Config.Heroes as a card in a grid (his portrait, name and class, and
--- owned, his price, or the season pass he comes from), filtered by class, with places for heroes still to come; and
+-- The heroes' page (design 11): every hero of Config.Heroes as a card in a grid (his portrait the whole card with his
+-- name and class over its foot and, unless owned, a button with his price in gems or the pass he comes from),
+-- filtered by class, with places for heroes still to come; and
 -- on the right the chosen hero large, with his line, his five abilities and what can be done with him: become him (the
--- menu's `become`: back to Play, where the podium's hero turns into him), buy him for coins, or find him in the pass. A hero's mastery (Shared.Mastery) shows as his
+-- menu's `become`: back to Play, where the podium's hero turns into him), buy him for gems, or find him in the pass. A hero's mastery (Shared.Mastery) shows as his
 -- crest on his card, and for the chosen hero with the points to the next level, the Marks of Mastery it asks, the
 -- season's next milestone and, from level Config.Mastery.Title, his title.
 
@@ -22,7 +23,6 @@ local Widgets = require(script.Parent.Parent.Widgets)
 local HeroesPage = {}
 
 local C = UiStyle.Colors
-local W = Widgets.Colors
 local COLUMNS = 5
 -- The grid always shows at least this many places, the rest as heroes to come.
 local PLACES = 10
@@ -31,8 +31,6 @@ local KEYS = { "M1", "M2", "E", "R", "Dash" }
 local LABELS = { Dash = "Shift" }
 -- The mouse's buttons show as the mouse with that button lit.
 local MOUSE = { M1 = Assets.MouseLeft, M2 = Assets.MouseRight }
-local PURPLE = Widgets.Kinds.Purple
-
 local function heroNames(): { string }
 	local list = {}
 	for name in Config.Heroes do
@@ -54,40 +52,93 @@ local function heroNames(): { string }
 	return list
 end
 
--- The strip along a card's foot: owned, the price, or the pass.
-local function cardFoot(card: Frame, hero: string, data: Profile.Data)
-	local settings = Config.Heroes[hero]
-	local foot = UiStyle.frame(card, UDim2.new(1, -12, 0, 46), UDim2.new(0, 6, 1, -6), Vector2.new(0, 1))
-	UiStyle.corner(foot, 6)
-	if Profile.owns(data, hero) then
-		UiStyle.gradient(foot, Color3.fromRGB(226, 240, 196), Color3.fromRGB(196, 222, 160))
-		local text = Widgets.label(foot, "✓ OWNED", 26, W.Good)
-		text.Name = "Owned"
-	elseif settings.Exclusive then
-		UiStyle.gradient(foot, PURPLE[1], PURPLE[2])
-		Widgets.label(foot, Pass.name((Pass.current(Workspace:GetServerTimeNow()))), 22, C.Cream, nil, C.Edge)
-	elseif settings.Price then
-		UiStyle.gradient(foot, C.Cream, C.CreamDark)
-		UiStyle.stroke(foot, C.GoldDark, 1.5)
-		Widgets.price(foot, settings.Price, 26)
-	else
-		UiStyle.gradient(foot, C.Cream, C.CreamDark)
-		Widgets.label(foot, "SOON", 24, W.Muted)
+-- Raises `root` and everything in it `by` layers (the menu's layers are global), over a portrait's shade.
+local function lift(root: GuiObject, by: number)
+	root.ZIndex += by
+	for _, d in root:GetDescendants() do
+		if d:IsA("GuiObject") then
+			d.ZIndex += by
+		end
 	end
 end
 
--- Asks whether to buy `hero` for his price and, when yes, buys him (MenuService's BuyHero).
+-- A dark fade over the foot of `parent` (a card's portrait), so the lettering on it reads.
+local function shade(parent: Instance)
+	local f = UiStyle.frame(parent, UDim2.fromScale(1, 1))
+	f.BackgroundColor3 = Color3.fromRGB(14, 8, 4)
+	f.ZIndex = 2
+	UiStyle.corner(f, 8)
+	local g = Instance.new("UIGradient")
+	g.Rotation = 90
+	g.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.4, 1),
+		NumberSequenceKeypoint.new(1, 0.12),
+	})
+	g.Parent = f
+end
+
+-- The button at the foot of a card the player does not own: his price in gems to buy him, the pass he comes from, or
+-- that he comes later. Nil for one he owns, whose card stays bare.
+local function cardFoot(parent: Instance, hero: string, data: Profile.Data, api: any): TextButton?
+	if Profile.owns(data, hero) then
+		return nil
+	end
+	local settings = Config.Heroes[hero]
+	local size, position, anchor = UDim2.new(1, -20, 0, 52), UDim2.new(0.5, 0, 1, -10), Vector2.new(0.5, 1)
+	local b
+	if HeroShop.forSale(hero) then
+		b = Widgets.button(parent, "", "Gold", size, position, anchor)
+		local price = Widgets.price(b, settings.Price, 30, C.Cream)
+		for _, d in price:GetDescendants() do
+			if d:IsA("GuiObject") then
+				d.ZIndex = 3
+			end
+			if d:IsA("TextLabel") then
+				local edge = Instance.new("UIStroke")
+				edge.Color = C.Edge
+				edge.Thickness = 2.5
+				edge.Parent = d
+			end
+		end
+		b.Activated:Connect(function()
+			HeroesPage.buy(api, hero)
+		end)
+	elseif settings.Exclusive then
+		b = Widgets.button(
+			parent,
+			Pass.name((Pass.current(Workspace:GetServerTimeNow()))),
+			"Purple",
+			size,
+			position,
+			anchor,
+			22
+		)
+		b.Activated:Connect(function()
+			api.go("Pass")
+		end)
+	else
+		b = Widgets.button(parent, "SOON", "Grey", size, position, anchor, 24)
+		Widgets.enable(b, false, "Grey")
+	end
+	lift(b, 3)
+	return b
+end
+
+-- Asks whether to buy `hero` for his price and, when yes, buys him (MenuService's BuyHero); without the gems it opens
+-- the shop, where the gem packs are.
 function HeroesPage.buy(api: any, hero: string)
 	local price = Config.Heroes[hero].Price or 0
 	local data = api.data()
-	if data and data.Coins < price then
-		api.notice("Not enough coins: " .. hero .. " costs " .. UiStyle.thousands(price) .. ".", true)
+	if data and (data.Gems or 0) < price then
+		api.notice("Not enough gems: " .. hero .. " costs " .. UiStyle.thousands(price) .. ".", true)
+		api.go("Shop")
 		return
 	end
 	Widgets.confirm(
 		api.gui,
 		"BUY HERO",
-		"Buy " .. hero .. " for " .. UiStyle.thousands(price) .. " coins?",
+		"Buy " .. hero .. " for " .. UiStyle.thousands(price) .. " gems?",
 		"BUY",
 		"Gold",
 		function()
@@ -136,14 +187,16 @@ function HeroesPage.build(page: Frame, api: any)
 	grid.ScrollingDirection = Enum.ScrollingDirection.Y
 	grid.Parent = inner
 	local layout = Instance.new("UIGridLayout")
-	layout.CellSize = UDim2.new(1 / COLUMNS, -14, 0, CARD_HEIGHT)
-	layout.CellPadding = UDim2.fromOffset(14, 16)
+	layout.CellSize = UDim2.new(1 / COLUMNS, -16, 0, CARD_HEIGHT)
+	layout.CellPadding = UDim2.fromOffset(16, 18)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = grid
+	-- Room round the cards for one growing under the mouse and for the scroll bar, and under the last row.
 	local gridPadding = Instance.new("UIPadding")
-	gridPadding.PaddingTop = UDim.new(0, 6)
-	gridPadding.PaddingLeft = UDim.new(0, 6)
-	gridPadding.PaddingRight = UDim.new(0, 6)
+	gridPadding.PaddingTop = UDim.new(0, 10)
+	gridPadding.PaddingLeft = UDim.new(0, 10)
+	gridPadding.PaddingRight = UDim.new(0, 18)
+	gridPadding.PaddingBottom = UDim.new(0, 14)
 	gridPadding.Parent = grid
 
 	-- The chosen hero.
@@ -311,7 +364,7 @@ function HeroesPage.build(page: Frame, api: any)
 				end
 			end
 		elseif HeroShop.forSale(selected) then
-			actionText.Text = "BUY  " .. UiStyle.thousands(settings.Price)
+			actionText.Text = "BUY FOR " .. UiStyle.thousands(settings.Price) .. " GEMS"
 			actionKind = "Gold"
 			Widgets.enable(action, true, actionKind)
 			onAction = function()
@@ -334,7 +387,6 @@ function HeroesPage.build(page: Frame, api: any)
 
 	local function card(hero: string, order: number, data: Profile.Data)
 		local settings = Config.Heroes[hero]
-		local owned = Profile.owns(data, hero)
 		local b = Instance.new("TextButton")
 		b.AutoButtonColor = false
 		b.Text = ""
@@ -342,44 +394,42 @@ function HeroesPage.build(page: Frame, api: any)
 		b.BackgroundColor3 = Color3.new(1, 1, 1)
 		b.BorderSizePixel = 0
 		b.Parent = grid
-		UiStyle.corner(b, 10)
-		UiStyle.gradient(b, C.Cream, C.CreamDark)
+		UiStyle.corner(b, 12)
+		UiStyle.gradient(b, C.Gold, C.GoldDark)
 		local chosen = hero == selected
-		UiStyle.stroke(b, if chosen then C.Xp elseif owned then C.Gold else C.GoldDark, if chosen then 5 else 3)
-		local holder = UiStyle.frame(b, UDim2.new(1, -12, 0, 196), UDim2.fromOffset(6, 6))
-		holder.BackgroundTransparency = 1
-		holder.ClipsDescendants = true
-		UiStyle.corner(holder, 7)
-		local portrait = Widgets.portrait(holder, hero, UDim2.fromScale(1, 1), nil, true)
-		UiStyle.corner(portrait, 7)
-		if not owned then
-			Widgets.lock(holder, 34, UDim2.new(1, -8, 1, -8), Vector2.new(1, 1))
-		end
+		UiStyle.stroke(b, if chosen then C.Xp else C.Edge, if chosen then 5 else 2.5)
+		local portrait = Widgets.portrait(b, hero, UDim2.new(1, -8, 1, -8), UDim2.fromOffset(4, 4))
+		UiStyle.corner(portrait, 9)
+		shade(portrait)
 		local level = Mastery.view(data.Mastery and data.Mastery[hero]).level
 		if level > 0 then
-			Widgets.crest(holder, level, 70, UDim2.new(1, -2, 0, 2), Vector2.new(1, 0))
+			lift(Widgets.crest(portrait, level, 64, UDim2.new(1, -4, 0, 4), Vector2.new(1, 0)), 2)
 		end
 		if data.Favourite == hero then
-			local star = Widgets.label(holder, "★", 34, C.Xp, nil, C.Edge)
+			local star = Widgets.label(portrait, "★", 34, C.Xp, nil, C.Edge)
 			star.Size = UDim2.fromOffset(40, 40)
-			star.Position = UDim2.fromOffset(4, 2)
+			star.Position = UDim2.fromOffset(6, 4)
+			star.ZIndex = 3
 		end
-		if settings.Exclusive then
-			local ribbon = Widgets.dark(b, UDim2.new(1, -30, 0, 30), UDim2.new(0.5, 0, 0, -10), Vector2.new(0.5, 0), 6)
-			local fill = ribbon:FindFirstChildOfClass("UIGradient") :: UIGradient
-			fill.Color = ColorSequence.new(PURPLE[1], PURPLE[2])
-			Widgets.label(ribbon, "PASS EXCLUSIVE", 18, C.Cream)
-		end
-		local name = Widgets.label(b, hero, 30, C.Ink)
-		name.Size = UDim2.new(1, -8, 0, 34)
-		name.Position = UDim2.fromOffset(4, 206)
-		name.TextScaled = false
+		-- Over the portrait's foot, above the button when there is one.
+		local foot = cardFoot(portrait, hero, data, api)
+		local above = if foot then 62 else 6
+		local name = Widgets.label(portrait, hero, 32, C.Cream, nil, C.Edge)
+		name.Size = UDim2.new(1, -8, 0, 36)
+		name.Position = UDim2.new(0, 4, 1, -(above + 66))
 		name.TextTruncate = Enum.TextTruncate.AtEnd
-		local role =
-			Widgets.label(b, string.upper(settings.Role or ""), 22, Widgets.roleColour(settings.Role):Lerp(C.Ink, 0.4))
-		role.Size = UDim2.new(1, 0, 0, 26)
-		role.Position = UDim2.fromOffset(0, 240)
-		cardFoot(b, hero, data)
+		name.ZIndex = 3
+		local role = Widgets.label(
+			portrait,
+			string.upper(settings.Role or ""),
+			20,
+			Widgets.roleColour(settings.Role),
+			nil,
+			C.Edge
+		)
+		role.Size = UDim2.new(1, 0, 0, 24)
+		role.Position = UDim2.new(0, 0, 1, -(above + 29))
+		role.ZIndex = 3
 		Widgets.feel(b)
 		b.Activated:Connect(function()
 			if selected ~= hero then
@@ -393,21 +443,18 @@ function HeroesPage.build(page: Frame, api: any)
 	local function soon(order: number)
 		local f = UiStyle.frame(grid, UDim2.new())
 		f.LayoutOrder = order
-		UiStyle.corner(f, 10)
-		UiStyle.gradient(f, Color3.fromRGB(214, 196, 160), Color3.fromRGB(186, 166, 128))
-		UiStyle.stroke(f, W.Locked, 2.5)
-		local holder = UiStyle.frame(f, UDim2.new(1, -12, 0, 196), UDim2.fromOffset(6, 6))
-		UiStyle.corner(holder, 7)
-		UiStyle.gradient(holder, Color3.fromRGB(70, 60, 54), Color3.fromRGB(34, 28, 26))
-		local mark = Widgets.label(holder, "?", 110, Color3.fromRGB(120, 106, 96))
+		UiStyle.corner(f, 12)
+		UiStyle.gradient(f, Color3.fromRGB(150, 134, 112), Color3.fromRGB(110, 96, 80))
+		UiStyle.stroke(f, C.Edge, 2.5)
+		local holder = UiStyle.frame(f, UDim2.new(1, -8, 1, -8), UDim2.fromOffset(4, 4))
+		UiStyle.corner(holder, 9)
+		UiStyle.gradient(holder, Color3.fromRGB(70, 60, 54), Color3.fromRGB(30, 24, 22))
+		local mark = Widgets.label(holder, "?", 130, Color3.fromRGB(116, 100, 88))
+		mark.Size = UDim2.fromScale(1, 0.75)
 		mark.Name = "Mark"
-		local name = Widgets.label(f, "???", 30, W.Muted)
-		name.Size = UDim2.new(1, 0, 0, 34)
-		name.Position = UDim2.fromOffset(0, 206)
-		local foot = UiStyle.frame(f, UDim2.new(1, -12, 0, 46), UDim2.new(0, 6, 1, -6), Vector2.new(0, 1))
-		UiStyle.corner(foot, 6)
-		foot.BackgroundColor3 = Color3.fromRGB(198, 180, 144)
-		Widgets.label(foot, "COMING SOON", 22, W.Muted)
+		local note = Widgets.label(holder, "COMING SOON", 24, C.Cream, nil, C.Edge)
+		note.Size = UDim2.new(1, 0, 0, 30)
+		note.Position = UDim2.new(0, 0, 1, -44)
 	end
 
 	render = function()

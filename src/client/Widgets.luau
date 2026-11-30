@@ -306,19 +306,43 @@ function Widgets.iconButton(
 	return b
 end
 
--- The coins in a dark pill with the coin's image: returns the pill and a function that shows a number.
-function Widgets.coins(parent: Instance, size: UDim2, position: UDim2, anchor: Vector2?): (Frame, (n: number) -> ())
-	local pill = Widgets.dark(parent, size, position, anchor, size.Y.Offset // 2)
+-- The gems (Config.Gems) as a button: a dark pill with the gem, the number and a green + at its end, to buy more.
+-- Returns the button and a function that shows a number.
+function Widgets.gems(parent: Instance, size: UDim2, position: UDim2, anchor: Vector2?): (TextButton, (n: number) -> ())
+	local h = size.Y.Offset
+	local pill = Instance.new("TextButton")
+	pill.AutoButtonColor = false
+	pill.Text = ""
+	pill.Size = size
+	pill.Position = position
+	pill.AnchorPoint = anchor or Vector2.zero
+	pill.BackgroundColor3 = Color3.new(1, 1, 1)
+	pill.BorderSizePixel = 0
+	pill.Parent = parent
+	UiStyle.corner(pill, h // 2)
+	UiStyle.gradient(pill, W.Brown, W.BrownDark)
+	UiStyle.stroke(pill, C.GoldDark, 2.5)
 	local icon = Instance.new("ImageLabel")
+	icon.Name = "Icon"
 	icon.BackgroundTransparency = 1
-	icon.Image = require(ReplicatedStorage.Shared.Assets).HudCoin
-	icon.Size = UDim2.fromOffset(size.Y.Offset - 14, size.Y.Offset - 14)
-	icon.Position = UDim2.new(0, 8, 0.5, 0)
+	icon.Image = Assets.HudGem
+	icon.ScaleType = Enum.ScaleType.Fit
+	icon.Size = UDim2.fromOffset(h - 22, h - 22)
+	-- Level with the figures beside it: measured on the screen (owner, 2026-11-30).
+	icon.Position = UDim2.new(0, 14, 0.5, -3.3)
 	icon.AnchorPoint = Vector2.new(0, 0.5)
 	icon.Parent = pill
-	local text = Widgets.label(pill, "0", math.floor(size.Y.Offset * 0.56), C.Cream, "Left")
-	text.Size = UDim2.new(1, -(size.Y.Offset + 8), 1, 0)
-	text.Position = UDim2.fromOffset(size.Y.Offset + 2, 0)
+	local text = Widgets.label(pill, "0", math.floor(h * 0.56), C.Cream, "Left")
+	text.Size = UDim2.new(1, -(h * 2 + 4), 1, 0)
+	text.Position = UDim2.fromOffset(h, 0)
+	local plus = UiStyle.frame(pill, UDim2.fromOffset(h - 18, h - 18), UDim2.new(1, -9, 0.5, 0), Vector2.new(1, 0.5))
+	UiStyle.corner(plus, h)
+	UiStyle.gradient(plus, KINDS.Green[1], KINDS.Green[2])
+	UiStyle.stroke(plus, KINDS.Green[3], 2)
+	local sign = Widgets.label(plus, "+", math.floor(h * 0.6), C.Cream, nil, KINDS.Green[3])
+	-- The font's + sits low in its line: measured on the screen (owner, 2026-11-30).
+	sign.Position = UDim2.fromOffset(0, -4)
+	Widgets.feel(pill)
 	return pill, function(n: number)
 		text.Text = UiStyle.thousands(n)
 	end
@@ -459,20 +483,14 @@ function Widgets.avatar(parent: Instance, userId: number, size: number, position
 	UiStyle.corner(image, 8)
 	UiStyle.stroke(image, C.GoldDark, 2.5)
 	if userId > 0 then
-		task.spawn(function()
-			local ok, content = pcall(
-				Players.GetUserThumbnailAsync,
-				Players,
-				userId,
-				Enum.ThumbnailType.HeadShot,
-				Enum.ThumbnailSize.Size150x150
-			)
-			if ok then
-				image.Image = content
-			end
-		end)
+		image.Image = Widgets.headShot(userId)
 	end
 	return image
+end
+
+-- A player's head shot as a content id, which Roblox keeps once fetched (the loading screen fetches the player's own).
+function Widgets.headShot(userId: number): string
+	return "rbxthumb://type=AvatarHeadShot&id=" .. userId .. "&w=150&h=150"
 end
 
 -- The colours behind a hero's portrait, by his role.
@@ -517,9 +535,10 @@ function Widgets.portrait(parent: Instance, hero: string, size: UDim2, position:
 	return image
 end
 
--- What a pass reward (Shared.Pass) is, filling `parent`: coins with their amount, a boost of double XP, or a hero's
--- portrait with his name. Returns a function that shows another reward.
-function Widgets.reward(parent: GuiObject): (reward: { [string]: any }) -> ()
+-- What a pass reward (Shared.Pass) is, filling `parent`: gems with their amount, a boost of double XP, or a hero's
+-- portrait with his name. `foot` keeps that name clear of a button over the portrait's foot. Returns a function that
+-- shows another reward.
+function Widgets.reward(parent: GuiObject, foot: number?): (reward: { [string]: any }) -> ()
 	local holder = UiStyle.frame(parent, UDim2.fromScale(1, 1))
 	holder.BackgroundTransparency = 1
 	holder.ClipsDescendants = true
@@ -532,7 +551,7 @@ function Widgets.reward(parent: GuiObject): (reward: { [string]: any }) -> ()
 			UiStyle.corner(picture, 6)
 			local name = Widgets.label(holder, string.upper(reward.Hero), 24, C.Cream, nil, C.Edge)
 			name.Size = UDim2.new(1, 0, 0, 30)
-			name.Position = UDim2.new(0, 0, 1, -34)
+			name.Position = UDim2.new(0, 0, 1, -34 - (foot or 0))
 			name.ZIndex = 3
 		elseif reward.Boost then
 			local potion = Instance.new("ImageLabel")
@@ -570,15 +589,15 @@ function Widgets.reward(parent: GuiObject): (reward: { [string]: any }) -> ()
 			name.Size = UDim2.fromScale(1, 0.16)
 			name.Position = UDim2.fromScale(0, 0.74)
 		else
-			local coin = Instance.new("ImageLabel")
-			coin.BackgroundTransparency = 1
-			coin.Image = require(ReplicatedStorage.Shared.Assets).HudCoin
-			coin.ScaleType = Enum.ScaleType.Fit
-			coin.Size = UDim2.fromScale(0.62, 0.5)
-			coin.Position = UDim2.fromScale(0.5, 0.12)
-			coin.AnchorPoint = Vector2.new(0.5, 0)
-			coin.Parent = holder
-			local text = Widgets.label(holder, UiStyle.thousands(reward.Coins or 0), 28, C.Cream, nil, C.Edge)
+			local gem = Instance.new("ImageLabel")
+			gem.BackgroundTransparency = 1
+			gem.Image = Assets.HudGem
+			gem.ScaleType = Enum.ScaleType.Fit
+			gem.Size = UDim2.fromScale(0.62, 0.5)
+			gem.Position = UDim2.fromScale(0.5, 0.12)
+			gem.AnchorPoint = Vector2.new(0.5, 0)
+			gem.Parent = holder
+			local text = Widgets.label(holder, UiStyle.thousands(reward.Gems or 0), 28, C.Cream, nil, C.Edge)
 			text.Size = UDim2.fromScale(1, 0.24)
 			text.Position = UDim2.fromScale(0, 0.68)
 		end
@@ -679,18 +698,19 @@ function Widgets.lock(parent: Instance, size: number, position: UDim2, anchor: V
 	return image
 end
 
--- A coin with a number after it (a price), filling `parent` in a row, centred.
-function Widgets.price(parent: Instance, amount: number, size: number, colour: Color3?): Frame
+-- A gem (or `icon`) with a number after it (a price), filling `parent` in a row, centred.
+function Widgets.price(parent: Instance, amount: number, size: number, colour: Color3?, icon: string?): Frame
 	local row = UiStyle.frame(parent, UDim2.fromScale(1, 1))
 	row.BackgroundTransparency = 1
 	local layout = Widgets.list(row, "Horizontal", 6, "Center")
 	layout.VerticalAlignment = Enum.VerticalAlignment.Center
-	local coin = Instance.new("ImageLabel")
-	coin.BackgroundTransparency = 1
-	coin.Image = require(ReplicatedStorage.Shared.Assets).HudCoin
-	coin.Size = UDim2.fromOffset(size, size)
-	coin.LayoutOrder = 1
-	coin.Parent = row
+	local sign = Instance.new("ImageLabel")
+	sign.BackgroundTransparency = 1
+	sign.Image = icon or Assets.HudGem
+	sign.ScaleType = Enum.ScaleType.Fit
+	sign.Size = UDim2.fromOffset(size, size)
+	sign.LayoutOrder = 1
+	sign.Parent = row
 	local text = UiStyle.text(row, UiStyle.thousands(amount), size, colour or C.Ink)
 	text.AutomaticSize = Enum.AutomaticSize.X
 	text.Size = UDim2.fromOffset(0, size)

@@ -26,6 +26,14 @@ local NEAR, FAR = 12, 45
 
 export type Song = { sound: Sound, loud: () -> (), dull: EqualizerSoundEffect? }
 
+-- Every song playing, at how loud it plays; all are silent while a match's cards are up (EmoteSong.silence).
+local live: { [Sound]: number } = {}
+local silenced = false
+
+local function fadeTo(sound: Sound, seconds: number)
+	TweenService:Create(sound, TweenInfo.new(seconds), { Volume = if silenced then 0 else live[sound] or 0 }):Play()
+end
+
 -- Starts emote `id`'s song: from `dancer` (another player's hero), or flat for the player's own without, `muffled` for
 -- a party member's on his podium; nil when the emote has no song.
 function EmoteSong.play(id: string, dancer: BasePart?, muffled: boolean?): Song?
@@ -52,7 +60,11 @@ function EmoteSong.play(id: string, dancer: BasePart?, muffled: boolean?): Song?
 	dull.Parent = sound
 	sound.Parent = dancer or SoundService
 	sound:Play()
-	TweenService:Create(sound, TweenInfo.new(FADE_IN), { Volume = VOLUME * (if muffled then MUFFLED else 1) }):Play()
+	live[sound] = VOLUME * (if muffled then MUFFLED else 1)
+	sound.Destroying:Connect(function()
+		live[sound] = nil
+	end)
+	fadeTo(sound, FADE_IN)
 	local lobby = Workspace:GetAttribute("Role") == "Lobby"
 	return { sound = sound, loud = if lobby and not dancer then Music.quiet() else function() end, dull = dull }
 end
@@ -62,8 +74,19 @@ function EmoteSong.muffle(song: Song, muffled: boolean)
 	if song.dull then
 		song.dull.Enabled = muffled
 	end
-	TweenService:Create(song.sound, TweenInfo.new(FADE_IN), { Volume = VOLUME * (if muffled then MUFFLED else 1) })
-		:Play()
+	if live[song.sound] then
+		live[song.sound] = VOLUME * (if muffled then MUFFLED else 1)
+		fadeTo(song.sound, FADE_IN)
+	end
+end
+
+-- Silences every song, those playing and those still to start, over `seconds`, or lets them back in: a match's cards
+-- are quiet (VersusView.travel; owner, 2026-11-30).
+function EmoteSong.silence(on: boolean, seconds: number)
+	silenced = on
+	for sound in live do
+		fadeTo(sound, seconds)
+	end
 end
 
 -- Fades `song` out and lets the music back in.
@@ -73,6 +96,7 @@ function EmoteSong.stop(song: Song?)
 	end
 	song.loud()
 	local sound = song.sound
+	live[sound] = nil
 	local fade = TweenService:Create(sound, TweenInfo.new(FADE_OUT), { Volume = 0 })
 	fade.Completed:Connect(function()
 		sound:Destroy()

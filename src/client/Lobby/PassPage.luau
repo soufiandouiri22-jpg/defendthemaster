@@ -28,11 +28,15 @@ local function now(): number
 	return Workspace:GetServerTimeNow()
 end
 
--- What a reward is in words, for the notice after claiming it.
-local function describe(reward: Pass.Reward): string
+-- What a reward is in words, for the notice after claiming it (`owned`: whether he had its hero already).
+local function describe(reward: Pass.Reward, owned: boolean): string
 	local r = reward :: any
-	if r.Coins then
-		return "+" .. UiStyle.thousands(r.Coins) .. " coins"
+	if r.Hero then
+		return if owned
+			then "You own " .. r.Hero .. ": +" .. UiStyle.thousands(Config.Pass.HeroGems) .. " gems"
+			else r.Hero .. " joins your heroes!"
+	elseif r.Gems then
+		return "+" .. UiStyle.thousands(r.Gems) .. " gems"
 	elseif r.Boost then
 		return "Double XP for " .. math.round(r.Boost / 60) .. " minutes"
 	elseif r.Emote then
@@ -121,7 +125,7 @@ local function heroCard(page: Frame)
 	picture.BackgroundTransparency = 1
 	picture.ClipsDescendants = true
 	UiStyle.corner(picture, 8)
-	local hero = Config.Pass.Hero
+	local hero = (Pass.premium(Config.Pass.Levels) :: any).Hero
 	local name, role
 	if hero and Config.Heroes[hero] then
 		Widgets.portrait(picture, hero, UDim2.fromScale(1, 1), nil, true)
@@ -201,21 +205,29 @@ function PassPage.build(page: Frame, api: any)
 		UiStyle.corner(label, 6)
 		UiStyle.gradient(label, C.Cream, C.CreamDark)
 		Widgets.label(label, "FREE", 26, C.Ink)
-		local box = UiStyle.frame(free, UDim2.new(1, -16, 0, 200), UDim2.fromOffset(8, 58))
-		box.BackgroundTransparency = 1
+		-- As the premium reward's box below, but short of the claim button while it shows; a hero's portrait keeps its
+		-- height, the button over its foot.
 		local reward = Pass.free(level)
+		local claimable = reached and not claimed
+		local portrait = (reward :: any).Hero ~= nil
+		local box = UiStyle.frame(
+			free,
+			UDim2.new(1, -16, 0, if claimable and not portrait then 172 else 220),
+			UDim2.fromOffset(8, 62)
+		)
+		box.BackgroundTransparency = 1
 		if claimed then
 			local check = Widgets.label(box, "✓", 120, REACHED, nil, C.Edge)
 			check.Size = UDim2.fromScale(1, 0.7)
-			local amount = (reward :: any).Coins
+			local amount = (reward :: any).Gems
 			local text =
 				Widgets.label(box, if amount then UiStyle.thousands(amount) else "CLAIMED", 28, C.Cream, nil, C.Edge)
 			text.Size = UDim2.fromScale(1, 0.24)
 			text.Position = UDim2.fromScale(0, 0.68)
 		else
-			Widgets.reward(box)(reward)
+			Widgets.reward(box, if claimable then 44 else nil)(reward)
 		end
-		if reached and not claimed then
+		if claimable then
 			local claim = Widgets.button(
 				free,
 				"CLAIM",
@@ -231,10 +243,13 @@ function PassPage.build(page: Frame, api: any)
 					return
 				end
 				claim.Active = false
+				local hero = (reward :: any).Hero
+				local owned = hero ~= nil and Profile.owns(data, hero)
+				api.gemsFrom(box)
 				local answer = api.ask("Claim", level, "Free")
 				if answer.ok then
 					UiSound.play("LevelUp", 0.6)
-					api.notice(describe(reward))
+					api.notice(describe(reward, owned))
 				else
 					claim.Active = true
 				end

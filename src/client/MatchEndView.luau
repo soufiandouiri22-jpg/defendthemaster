@@ -3,7 +3,7 @@
 -- heading, larger) springs up in the middle with its sting, and after TITLE seconds it gives way to the results, headed
 -- by the same heading: the scoreboard of both teams in the middle (every hero's name, rank, KDA, damage and
 -- grade, the MVP marked, the player's own row in gold) with the player's rewards in a band under it (his LP in
--- Ranked, his hero's mastery, the coins, the pass XP and the account XP; every player's mastery crest beside his
+-- Ranked, his hero's mastery, the pass XP and the account XP; every player's mastery crest beside his
 -- name), the match's MVP in a gold card on its left and the losing
 -- team's best player in a card of his team's colour on its right, so everyone sees who stood out. PLAY AGAIN searches
 -- for the next match from here with his party, showing how long, and its cards come over the screen and go along to
@@ -473,7 +473,7 @@ local function starCard(parent: Instance, row: any, side: number, high: number, 
 	end
 end
 
--- The player's rewards in one band under the scoreboard: his LP (or none in Quick Play), the coins, the pass XP and
+-- The player's rewards in one band under the scoreboard: his LP (or none in Quick Play), his mastery, the pass XP and
 -- the account XP.
 local function rewardsBand(parent: Instance, rewards: any, y: number)
 	local band =
@@ -493,7 +493,7 @@ local function rewardsBand(parent: Instance, rewards: any, y: number)
 		Widgets.label(boost, "2X XP BOOST", 20, C.Cream, nil, C.Edge)
 	end
 
-	local tiles = { 170, 170, 120, 155, 155 }
+	local tiles = { 170, 170, 215, 215 }
 	local cells: { Frame } = {}
 	local x = 10
 	for i, w in tiles do
@@ -611,25 +611,13 @@ local function rewardsBand(parent: Instance, rewards: any, y: number)
 		)
 	end
 
-	-- The coins.
-	local coin = Instance.new("ImageLabel")
-	coin.BackgroundTransparency = 1
-	coin.Image = Assets.HudCoin
-	coin.Size = UDim2.fromOffset(44, 44)
-	coin.AnchorPoint = Vector2.new(0, 0.5)
-	coin.Position = UDim2.new(0, 2, 0.5, 0)
-	coin.Parent = cells[3]
-	local coins = Widgets.label(cells[3], "+" .. UiStyle.thousands(rewards.coins or 0), 30, C.Cream, "Left", C.Edge)
-	coins.Size = UDim2.new(1, -50, 1, 0)
-	coins.Position = UDim2.fromOffset(50, 0)
-
 	-- The pass and the account.
 	local pass = rewards.pass or { level = 1, into = 0, need = 0 }
 	local account = rewards.account or { level = 1, into = 0, need = 0 }
 	local tracks = {
-		{ cells[4], "PASS XP +" .. (rewards.passXp or 0), pass, rewards.passBefore, PURPLE },
+		{ cells[3], "PASS XP +" .. (rewards.passXp or 0), pass, rewards.passBefore, PURPLE },
 		{
-			cells[5],
+			cells[4],
 			"ACCOUNT +" .. (rewards.accountXp or 0),
 			account,
 			rewards.accountBefore,

@@ -1,4 +1,4 @@
--- What the menu asks of the server (Net.Menu, a RemoteFunction answering { ok, error?, ... }): buying a hero for coins
+-- What the menu asks of the server (Net.Menu, a RemoteFunction answering { ok, error?, ... }): buying a hero for gems
 -- (Shared.HeroShop), choosing the favourite for the podium, claiming a reward of the season pass (Shared.Pass), filling
 -- the emote wheel's slots (Profile.wheel) and marking new emotes seen, marking the one-time tips seen, saving the
 -- settings, and reading the ladder (Ladder). The server checks everything; the client only shows the answer and
@@ -31,10 +31,10 @@ local function buyHero(player: Player, hero: any): Answer
 	return ProfileService.update(player, function(data): Answer
 		if Profile.owns(data, hero) then
 			return fail("You already own " .. hero .. ".")
-		elseif data.Coins < price then
-			return fail("Not enough coins.")
+		elseif data.Gems < price then
+			return fail("Not enough gems.")
 		end
-		data.Coins -= price
+		data.Gems -= price
 		data.Heroes[hero] = true
 		return { ok = true }
 	end) or fail("Your data is still loading.")

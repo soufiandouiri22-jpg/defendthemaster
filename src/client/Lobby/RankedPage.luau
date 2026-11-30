@@ -1,6 +1,6 @@
 -- The ranked page (design 14, Shared.Ranks): on the left the player's rank (its badge, name and LP in the division,
 -- his wins, losses and win rate, and when the season ends), in the middle every tier's badge with its divisions or how
--- it is reached, the player's own framed in gold, on the right the coins the season pays for the best tier reached, and
+-- it is reached, the player's own framed in gold, on the right the gems the season pays for the best tier reached, and
 -- under it all the way to the ladder (LeaderboardPage).
 
 local Players = game:GetService("Players")
@@ -162,9 +162,9 @@ local function seasonRewards(page: Frame): (data: Profile.Data) -> ()
 		local name = Widgets.label(row, string.upper(Ranks.name(reward.Tier)), 34, C.Ink, "Left")
 		name.Size = UDim2.new(1, -130, 0, 44)
 		name.Position = UDim2.fromOffset(120, 26)
-		local coins = UiStyle.frame(row, UDim2.new(1, -130, 0, 44), UDim2.fromOffset(120, 80))
-		coins.BackgroundTransparency = 1
-		local price = Widgets.price(coins, reward.Coins, 34)
+		local gems = UiStyle.frame(row, UDim2.new(1, -130, 0, 44), UDim2.fromOffset(120, 80))
+		gems.BackgroundTransparency = 1
+		local price = Widgets.price(gems, reward.Gems, 34)
 		local layout = price:FindFirstChildOfClass("UIListLayout") :: UIListLayout
 		layout.HorizontalAlignment = Enum.HorizontalAlignment.Left
 		rows[i] = { edge = edge, tier = reward.Tier }

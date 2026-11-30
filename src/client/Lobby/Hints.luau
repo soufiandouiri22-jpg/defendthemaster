@@ -110,7 +110,7 @@ local HINTS: { Hint } = {
 		id = "ShopTab",
 		title = "THE SHOP",
 		text = function()
-			return "Spend the coins you win in matches on new heroes: a featured one, and new ones every day."
+			return "Buy new heroes with gems: a featured one, and new ones every day. Get gems here and in the pass."
 		end,
 		target = function(menu)
 			return find(menu, { "Top", "Tabs", "Row", "Shop" })

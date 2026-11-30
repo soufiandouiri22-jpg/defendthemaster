@@ -356,6 +356,140 @@ def coin():
     save(rgba, "hud_coin.png")
 
 
+GEM_PURPLE = {
+    "top": rgb(238, 206, 255),
+    "light": rgb(204, 146, 255),
+    "mid": rgb(162, 88, 236),
+    "dark": rgb(112, 46, 196),
+    "deep": rgb(70, 20, 140),
+    "line": rgb(34, 10, 62),
+    "edge": rgb(250, 236, 255),
+}
+
+
+def gem_facets(cx, cy, s, tilt=0.0):
+    """A brilliant-cut gem seen from the front, `s` wide round (cx, cy) and turned `tilt` degrees: its outline and its
+    facets with their shades, lit from the upper left. The table is a third of the girdle's width up top; the culet
+    points down."""
+    outline, facets = gem_points(cx, cy, s)
+    a = np.radians(tilt)
+
+    def turn(p):
+        dx, dy = p[0] - cx, p[1] - cy
+        return (cx + dx * np.cos(a) - dy * np.sin(a), cy + dx * np.sin(a) + dy * np.cos(a))
+
+    return [turn(p) for p in outline], [([turn(p) for p in pts], shade) for pts, shade in facets]
+
+
+def gem_points(cx, cy, s):
+    hgt = s * 0.92
+    top, girdle, culet = cy - hgt * 0.42, cy - hgt * 0.42 + hgt * 0.3, cy + hgt * 0.58
+    left, right = cx - s / 2, cx + s / 2
+    t0, t1, tm = (cx - s * 0.22, top), (cx + s * 0.22, top), (cx, top)
+    g0, g1, g2, g3 = (left, girdle), (cx - s * 0.2, girdle), (cx + s * 0.2, girdle), (right, girdle)
+    c = (cx, culet)
+    outline = [t0, t1, g3, c, g0]
+    facets = [
+        ([g0, t0, g1], "light"),
+        ([t0, tm, g1], "top"),
+        ([tm, g2, g1], "light"),
+        ([tm, t1, g2], "mid"),
+        ([t1, g3, g2], "dark"),
+        ([g0, g1, c], "mid"),
+        ([g1, g2, c], "dark"),
+        ([g2, g3, c], "deep"),
+    ]
+    return outline, facets
+
+
+def draw_gem(rgba, x, y, cx, cy, s, colours=GEM_PURPLE, outline_px=None, tilt=0.0):
+    """Draws one gem over rgba and returns its coverage with the outline."""
+    outline, facets = gem_facets(cx, cy, s, tilt)
+    line = outline_px if outline_px is not None else max(2.5, s / 18)
+    d = polygon_sdf(x, y, outline)
+    body = coverage(d)
+    # Each facet a little lighter at the top than at the bottom, as light falls in from above.
+    fall = np.clip(1.1 - 0.25 * (y - (cy - s / 2)) / s, 0.8, 1.12)[..., None]
+    for points, shade in facets:
+        fd = polygon_sdf(x, y, points)
+        paint(rgba, coverage(fd + 0.6) * body, np.clip(colours[shade] * fall, 0, 1))
+        # A fine light edge along every facet, as cut glass catches the light.
+        paint(rgba, band(fd, max(1.0, s / 90)) * body * 0.5, colours["edge"])
+    # The table's gleam: a soft white stroke across its left facet.
+    top_facet = facets[1][0]
+    gx, gy = np.mean([p[0] for p in top_facet]), np.mean([p[1] for p in top_facet])
+    gleam = np.hypot((x - gx) / (s * 0.07), (y - gy) / (s * 0.035)) - 1
+    paint(rgba, coverage(gleam * s * 0.035) * 0.8 * body, rgb(255, 255, 255))
+    ring = coverage(-d) * coverage(d - line)
+    paint(rgba, ring, colours["line"])
+    alpha = coverage(d - line)
+    rgba[..., 3] = np.maximum(rgba[..., 3], alpha)
+    return alpha
+
+
+def sparkle(rgba, x, y, cx, cy, r, strength=1.0):
+    """A four-pointed white twinkle of radius r at (cx, cy), with a soft glow."""
+    px, py = np.abs(x - cx), np.abs(y - cy)
+    star = np.minimum(px * 4 + py, py * 4 + px) - r
+    glow = np.exp(-(np.hypot(px, py) / (r * 0.45)) ** 2) * 0.6
+    a = np.clip(coverage(star) + glow, 0, 1) * strength
+    paint(rgba, a, rgb(255, 255, 255))
+    rgba[..., 3] = np.maximum(rgba[..., 3], a)
+
+
+def gem():
+    """The gem of the gem counter and every gem price, drawn as the coin is: a faceted purple gem under a dark outline,
+    lit from the upper left, with a twinkle on its table."""
+    n = 128
+    x, y = grid(n, n)
+    rgba = np.zeros(x.shape + (4,), np.float32)
+    draw_gem(rgba, x, y, n / 2, n / 2 + 4, n - 14, outline_px=4)
+    sparkle(rgba, x, y, n * 0.3, n * 0.24, 13)
+    save(rgba, "hud_gem.png")
+
+
+# The gem packs of the shop (Lobby.ShopPage, Config.Gems.Packs), smallest first: gems heaped higher in each, as
+# (x, y, size) in a 256 square, the back ones first.
+# (x, y, size, tilt in degrees), so a heap lies loose rather than stacked.
+GEM_PILES = [
+    [(128, 124, 150, 0)],
+    [(80, 166, 96, -16), (178, 168, 92, 14), (128, 108, 122, 0)],
+    [(58, 186, 78, -20), (198, 188, 76, 18), (126, 192, 86, 4), (86, 136, 92, -10), (170, 134, 90, 12),
+     (128, 84, 106, 0)],
+    [(38, 204, 64, -24), (220, 206, 62, 22), (92, 210, 72, 8), (160, 212, 70, -10), (62, 160, 76, -14),
+     (196, 158, 74, 16), (128, 166, 84, 2), (92, 114, 84, -8), (166, 112, 82, 10), (128, 64, 98, 0)],
+]
+
+
+def gem_pack(index, background):
+    """Pack `index`'s heap of gems over a purple glow; with `background`, on a dark rounded tile for its Robux
+    product's icon, else on nothing for the shop's cards."""
+    n = 256
+    x, y = grid(n, n)
+    rgba = np.zeros(x.shape + (4,), np.float32)
+    if background:
+        tile = rounded_box(x, y, n / 2, n / 2, n / 2 - 2, n / 2 - 2, 40)
+        t = np.clip(np.hypot(x - n / 2, y - n * 0.45) / (n * 0.7), 0, 1)[..., None]
+        paint(rgba, coverage(tile), rgb(92, 40, 160) * (1 - t) + rgb(28, 10, 52) * t)
+        paint(rgba, band(tile + 6, 3) * 0.6, rgb(255, 206, 90))
+        rgba[..., 3] = coverage(tile)
+    # Round, and gone well inside the square's edges, so no edge of the picture shows on a card.
+    r = np.hypot(x - n / 2, y - n / 2)
+    window = np.clip(1 - r / (n * 0.46), 0, 1) ** 1.5
+    glow = np.exp(-(r / (n * (0.2 + 0.03 * index))) ** 2) * 0.55 * window
+    if background:
+        paint(rgba, glow, rgb(214, 150, 255))
+    else:
+        # On nothing the glow is its colour at its own alpha, so its fringe does not darken.
+        paint(rgba, np.ones_like(x), rgb(214, 150, 255))
+        rgba[..., 3] = glow
+    for gx, gy, gs, tilt in GEM_PILES[index]:
+        draw_gem(rgba, x, y, gx, gy, gs, tilt=tilt)
+    for k, (sx, sy, sr) in enumerate([(70, 70, 16), (196, 96, 12), (150, 40, 10), (214, 170, 9)][: index + 2]):
+        sparkle(rgba, x, y, sx, sy, sr, 0.9 if k == 0 else 0.7)
+    save(rgba, f"gem_pack_{index + 1}{'_icon' if background else ''}.png")
+
+
 def party_tick():
     """A ready party member's tick over his hero in the lobby (Lobby.Showcase): a green badge, lighter at the top, with
     a cream check under a dark outline, as the HUD's crowns are drawn."""
@@ -408,6 +542,13 @@ def edge_arrow():
 if __name__ == "__main__":
     import sys
 
+    if sys.argv[1:] == ["gems"]:
+        # The gem and the shop's gem packs, each also as its Robux product's icon.
+        gem()
+        for i in range(len(GEM_PILES)):
+            gem_pack(i, False)
+            gem_pack(i, True)
+        sys.exit()
     if sys.argv[1:] == ["tutorial"]:
         edge_arrow()
         sys.exit()

@@ -1,7 +1,8 @@
 -- The lobby's menu (designs 10 to 15 and 17) over the hall (Lobby.Showcase): the tab bar at the top (Play, Heroes,
--- Shop, Pass, Ranked) with a back arrow on the left and the coins and the settings on the right, and under it the
+-- Shop, Pass, Ranked) with a back arrow on the left and the gems (to the shop) and the settings on the right, and under it the
 -- page of the chosen tab; the ladder (Leaderboard) opens from the Ranked page, the settings over everything. Away
--- from Play a dark veil lies over the hall. Notices (what the server answered) slide in under the tab bar. A player
+-- from Play a dark veil lies over the hall. Notices (what the server answered) slide in under the tab bar; gems that
+-- come in fly into the gems' pill (owner, 2026-11-30). A player
 -- without a hero starts on the welcome screen (Lobby.Welcome); becoming a hero there or on the heroes page plays his
 -- transformation on the podium (Showcase.transform) with the menu out of the way. After the player's first match
 -- the Play page shows its one-time hints (Lobby.Hints).
@@ -35,6 +36,10 @@ local PAGES = {
 }
 -- The tab each page belongs to.
 local TAB_OF = { Leaderboard = "Ranked" }
+-- Gems coming in: how many fly (one per 40, within these), how long they burst out and fly home, and how long
+-- `gemsFrom` holds for the next gems (a purchase's prompt can take a while).
+local GEMS_FEW, GEMS_MANY, GEMS_BURST, GEMS_FLIGHT = 6, 16, 0.35, 0.55
+local GEMS_FROM_FOR = 60
 
 export type Api = {
 	go: (page: string) -> (),
@@ -51,6 +56,8 @@ export type Api = {
 	-- Makes `hero` the player's hero and, when the server agrees, runs `before` (yielding), goes to the Play page and
 	-- plays the transformation on the podium; true when he became him.
 	become: (hero: string, before: (() -> ())?) -> boolean,
+	-- Where the next gems that come in burst from (a pack, a reward), or nil for the middle of the screen.
+	gemsFrom: (object: GuiObject?) -> (),
 }
 
 function Menu.start()
@@ -138,6 +145,7 @@ function Menu.start()
 
 	local settingsPage: any = nil
 	local becoming = false
+	local gemsFrom: { object: GuiObject, at: number }? = nil
 	api =
 		{
 			go = go,
@@ -207,6 +215,9 @@ function Menu.start()
 				becoming = false
 				return true
 			end,
+			gemsFrom = function(object: GuiObject?)
+				gemsFrom = if object then { object = object, at = os.clock() } else nil
+			end,
 		}
 
 	local _, select =
@@ -219,9 +230,72 @@ function Menu.start()
 	local gear = Widgets.iconButton(top, Assets.MenuGear, 64, UDim2.new(1, -28, 0, 22), Vector2.new(1, 0))
 	gear.Name = "Gear"
 	gear.Activated:Connect(api.settings)
-	local _, showCoins = Widgets.coins(top, UDim2.fromOffset(210, 64), UDim2.new(1, -106, 0, 22), Vector2.new(1, 0))
+	local gems, showGems = Widgets.gems(top, UDim2.fromOffset(230, 64), UDim2.new(1, -106, 0, 22), Vector2.new(1, 0))
+	gems.Name = "Gems"
+	gems.Activated:Connect(function()
+		go("Shop")
+	end)
+	-- Gems that come in (a pack bought, a reward claimed) burst from where they came from (`api.gemsFrom`, else the
+	-- middle of the screen) and fly into the pill, which counts each in as it lands.
+	local scale = gui:FindFirstChildOfClass("UIScale") :: UIScale
+	local gemIcon = gems:FindFirstChild("Icon") :: ImageLabel
+	local bump = Instance.new("UIScale")
+	bump.Parent = gemIcon
+	local had: number? = nil
+	local flying = 0
+	local function centre(object: GuiObject): Vector2
+		return (object.AbsolutePosition + object.AbsoluteSize / 2) / scale.Scale
+	end
+	local function flyGems(amount: number)
+		local source = if gemsFrom and os.clock() - gemsFrom.at < GEMS_FROM_FOR then gemsFrom.object else nil
+		gemsFrom = nil
+		local start = if source and source.Parent then centre(source) else gui.AbsoluteSize / 2 / scale.Scale
+		local count = math.clamp(math.ceil(amount / 40), GEMS_FEW, GEMS_MANY)
+		local each = amount // count
+		flying += amount
+		for i = 1, count do
+			local share = if i == count then amount - each * (count - 1) else each
+			local gem = Instance.new("ImageLabel")
+			gem.BackgroundTransparency = 1
+			gem.Image = Assets.HudGem
+			gem.ScaleType = Enum.ScaleType.Fit
+			gem.AnchorPoint = Vector2.new(0.5, 0.5)
+			gem.Size = UDim2.fromOffset(46, 46)
+			gem.Position = UDim2.fromOffset(start.X, start.Y)
+			gem.ZIndex = 60
+			gem.Parent = gui
+			local angle = math.random() * math.pi * 2
+			local out = start + Vector2.new(math.cos(angle), math.sin(angle) * 0.7) * math.random(60, 170)
+			TweenService:Create(gem, TweenInfo.new(GEMS_BURST, Enum.EasingStyle.Quad), {
+				Position = UDim2.fromOffset(out.X, out.Y),
+				Rotation = math.random(-40, 40),
+			}):Play()
+			task.delay(GEMS_BURST + i * 0.05, function()
+				local home = centre(gemIcon)
+				local flight = TweenService:Create(
+					gem,
+					TweenInfo.new(GEMS_FLIGHT, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+					{ Position = UDim2.fromOffset(home.X, home.Y), Size = UDim2.fromOffset(30, 30), Rotation = 0 }
+				)
+				flight.Completed:Connect(function()
+					gem:Destroy()
+					flying -= share
+					showGems(math.max(0, (had or 0) - flying))
+					UiSound.play("Coin", nil, 0.92 + math.random() * 0.2)
+					bump.Scale = 1.25
+					TweenService:Create(bump, TweenInfo.new(0.18), { Scale = 1 }):Play()
+				end)
+				flight:Play()
+			end)
+		end
+	end
 	ProfileClient.watch(function(data)
-		showCoins(data.Coins)
+		local now = data.Gems or 0
+		if had and now > had then
+			flyGems(now - had)
+		end
+		had = now
+		showGems(math.max(0, now - flying))
 	end)
 
 	go("Play")

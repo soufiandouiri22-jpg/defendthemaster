@@ -255,11 +255,11 @@ local function invitation(gui: ScreenGui, from: number, name: string)
 end
 
 function Party.build(page: Frame, api: any)
-	-- `page` is the Play page's column (PlayPage), the player's card (300 high) above.
+	-- `page` is the Play page's column (PlayPage), the player's card above.
 	local outer, inner, body = Widgets.panel(
 		page,
-		UDim2.fromOffset(380, 590),
-		UDim2.fromOffset(40, 300 * UiStyle.SideScale + 14),
+		UDim2.fromOffset(380, UiStyle.PartyHeight),
+		UDim2.new(0, 40, 0.5, UiStyle.SideTop + UiStyle.CardHeight * UiStyle.SideScale + UiStyle.SideGap),
 		nil,
 		"PARTY",
 		32

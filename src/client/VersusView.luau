@@ -27,6 +27,7 @@ local Lineup = require(ReplicatedStorage.Shared.Lineup)
 local Loading = require(ReplicatedFirst:WaitForChild("Loading"))
 local Ranks = require(ReplicatedStorage.Shared.Ranks)
 local Trace = require(ReplicatedFirst:WaitForChild("Trace"))
+local EmoteSong = require(script.Parent.EmoteSong)
 local HeroCamera = require(script.Parent.HeroCamera)
 local Music = require(script.Parent.Music)
 local PlayerCard = require(script.Parent.PlayerCard)
@@ -877,9 +878,9 @@ end
 -- In the lobby, and on a match's end screen after Play Again: once a match is found (Net.Queue "Lineup") its cards come
 -- over the menu or the end screen, complete with their pictures (at most PICTURES seconds), and go along as the
 -- teleport's screen, so the player sees them until the fight (Loading.arrived, VersusView.start); then the server
--- teleports him ("Prepared"). The menu's music fades out as they come, so the cards are quiet (owner, 2026-11-01). If
--- the match falls through (the queue's state is no longer Found), they go, the menu's music comes back and the black
--- screen goes along on teleports again.
+-- teleports him ("Prepared"). The menu's music and the dances' songs fade out as they come, so the cards are quiet
+-- (owner, 2026-11-01, 2026-11-30). If the match falls through (the queue's state is no longer Found), they go, the
+-- music and the songs come back and the black screen goes along on teleports again.
 function VersusView.travel()
 	local queue = ReplicatedStorage:WaitForChild("Net"):WaitForChild("Queue") :: RemoteEvent
 	local current: ScreenGui? = nil
@@ -902,6 +903,7 @@ function VersusView.travel()
 				gui:Destroy()
 			end)
 			Loading.forTeleport()
+			EmoteSong.silence(false, 0.5)
 			if Workspace:GetAttribute("Role") == "Lobby" then
 				Music.start()
 			end
@@ -922,6 +924,7 @@ function VersusView.travel()
 			show(gui, cards)
 			Trace.mark("versus.travel.shown")
 			Music.stop(1)
+			EmoteSong.silence(true, 1)
 			glinting = RunService.RenderStepped:Connect(function()
 				for _, card in cards do
 					update(card)

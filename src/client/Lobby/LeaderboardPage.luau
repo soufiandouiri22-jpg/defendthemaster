@@ -50,18 +50,7 @@ local function figure(parent: Instance, userId: number, size: UDim2, position: U
 	image.ScaleType = Enum.ScaleType.Fit
 	image.Parent = parent
 	if userId > 0 then
-		task.spawn(function()
-			local ok, content = pcall(
-				Players.GetUserThumbnailAsync,
-				Players,
-				userId,
-				Enum.ThumbnailType.AvatarThumbnail,
-				Enum.ThumbnailSize.Size420x420
-			)
-			if ok then
-				image.Image = content
-			end
-		end)
+		image.Image = "rbxthumb://type=Avatar&id=" .. userId .. "&w=420&h=420"
 	end
 	return image
 end

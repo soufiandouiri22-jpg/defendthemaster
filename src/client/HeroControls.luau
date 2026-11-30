@@ -218,8 +218,13 @@ local function paletteOf(settings: any): ShadowEffects.Palette?
 		else nil
 end
 
+-- How long another's hero may still be seen in the air after his leap's time to land, before its shockwave plays
+-- anyway: he comes down here a moment later than he does on the server.
+local LAND_LATE = 0.6
+
 -- The leap's shockwave at `landing` (where the root part comes down) when the hero lands; a leap without Damage lands
--- without a blow, and so without one.
+-- without a blow, and so without one. Another's waits till he is seen down (owner, 2026-11-30: a bot's slam went off
+-- while it still hung in the air).
 local function landLater(character: Model, landing: Vector3, kit: any)
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -228,6 +233,10 @@ local function landLater(character: Model, landing: Vector3, kit: any)
 	end
 	local height = heightOf(root, humanoid)
 	task.delay(kit.Land, function()
+		local late = 0
+		while character ~= player.Character and root.Parent and root.Position.Y > landing.Y + 3 and late < LAND_LATE do
+			late += RunService.Heartbeat:Wait()
+		end
 		if humanoid.Health > 0 then
 			groundRay.FilterDescendantsInstances = HeroKit.leapIgnore()
 			local below = Workspace:Raycast(landing, Vector3.new(0, -(height + 2), 0), groundRay)

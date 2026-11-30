@@ -33,6 +33,8 @@ local function everything(): { Instance | string }
 	for _, id in Pictures.all() do
 		table.insert(list, id)
 	end
+	-- The player's own head shot, on his profile card and in his party.
+	table.insert(list, "rbxthumb://type=AvatarHeadShot&id=" .. Players.LocalPlayer.UserId .. "&w=150&h=150")
 	return list
 end
 

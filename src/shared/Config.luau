@@ -1196,8 +1196,10 @@ Config.Minions = {
 -- In the armory his class's build is recommended (Config.ClassBuilds), or his own `Build` when he has one.
 --
 -- In the menu (the lobby): `Role` is his class (Config.Classes), `Description` his line on the cards. A `Starter`
--- hero is every player's from the start; one with a `Price` is sold for coins in the heroes' shop (Shared.HeroShop),
--- and an `Exclusive` one only comes from the season pass (Config.Pass) and is never sold. `Showcase` is how he stands
+-- hero is every player's from the start; one with a `Price` is sold for gems (Config.Gems) in the heroes' shop
+-- (Shared.HeroShop),
+-- and an `Exclusive` one only comes from the season pass (Config.Pass) and is never sold. The starters are one of
+-- each class (owner, 2026-11-30): Mavorak, Rowan, Renka, Kaeda and Haldrek. `Showcase` is how he stands
 -- on the menu's podium, in 3D in the hall (owner, 2026-10-28): the clip he holds there, the degrees he stands `Turn`ed
 -- when that clip looks aside, and the colour of his aura, which with `Fire` burns under dark smoke and with `Dust` is
 -- sand and dust thrown up round him, nothing of it glowing; his transformation
@@ -1214,7 +1216,7 @@ Config.Heroes = {
 	Shadowren = {
 		Role = "Assassin",
 		Description = "Strikes from the shadows and vanishes.",
-		Starter = true,
+		Price = 650,
 		-- His entrance goes into the pose he keeps (owner, 2026-11-01); before, it was his looks at his daggers, both
 		-- and then one: { Motion = "RA-SHD-072", From = 1.3, Until = 3.8, Then = "Pose", Step = 0.38, StepRight = 0.24 }.
 		Showcase = {
@@ -1668,7 +1670,7 @@ Config.Heroes = {
 	Mortael = {
 		Role = "Warrior",
 		Description = "Reaps all around him with his great scythe.",
-		Starter = true,
+		Price = 850,
 		-- Facing ahead with his scythe held low beside him (owner, 2026-10-31; RA-SCW-015 before).
 		-- Facing ahead with his scythe held low beside him (owner, 2026-10-31; RA-SCW-015 before).
 		Showcase = {
@@ -1805,7 +1807,7 @@ Config.Heroes = {
 	Brontar = {
 		Role = "Warrior",
 		Description = "Cleaves through his foes with a greatsword.",
-		Starter = true,
+		Price = 750,
 		-- On the podium in his idle with a golden aura, crackling as in the fight (owner, 2026-10-31).
 		-- His entrance is the swing of his greatsword onto his shoulder, facing the camera.
 		Showcase = {
@@ -1973,7 +1975,7 @@ Config.Heroes = {
 	Jestrel = {
 		Role = "Mage",
 		Description = "Plays tricks of white magic with his cane.",
-		Starter = true,
+		Exclusive = true,
 		-- After the transformation he takes his alternate battle stance and keeps its last frame (owner, 2026-11-01; his
 		-- battle idle and drawing his cane before, which ended with his arm before his face).
 		Showcase = {
@@ -2165,7 +2167,7 @@ Config.Heroes = {
 	Korrund = {
 		Role = "Tank",
 		Description = "Holds the line in iron and charges through his foes.",
-		Starter = true,
+		Price = 550,
 		-- His entrance (owner, 2026-11-03: a short one of his own): he reaches back for his axe, swings it high over his
 		-- head and settles into his battle stance with it, facing the camera.
 		Showcase = {
@@ -2462,7 +2464,7 @@ Config.Heroes = {
 	Corvin = {
 		Role = "Archer",
 		Description = "Lies hidden in the grass and never misses twice.",
-		Starter = true,
+		Exclusive = true,
 		Showcase = {
 			Motion = "RA-GSL-069",
 			Enter = { Motion = "RA-GSL-068", Then = "Breathe" },
@@ -2944,7 +2946,7 @@ Config.Heroes = {
 	Astryn = {
 		Role = "Mage",
 		Description = "Reads the stars and casts them down on its foes.",
-		Starter = true,
+		Price = 550,
 		Showcase = {
 			Motion = "RA-CLC-014",
 			-- Scorching Release as the transformation (owner, 2026-11-14).
@@ -3155,8 +3157,7 @@ Config.Heroes = {
 	Kraeven = {
 		Role = "Assassin",
 		Description = "A beaked mask in the dark, and then nothing.",
-		-- Every player's for now, to play and test him (owner, 2026-11-20); who is sold and for what comes later.
-		Starter = true,
+		Exclusive = true,
 		Showcase = {
 			Motion = "RA-TBF-075",
 			Enter = { Motion = "RA-TBF-074", Then = "Breathe" },
@@ -3318,6 +3319,7 @@ Config.Heroes = {
 	Bjorn = {
 		Role = "Tank",
 		Description = "A bull of a man with an axe to match.",
+		Price = 650,
 		Showcase = {
 			Motion = "RA-GBK-071",
 			-- His weapon pose's own entrance, ending in the pose he holds; 3.3 s long, played faster to end about when
@@ -3462,8 +3464,7 @@ Config.Heroes = {
 		-- The third archer (owner, 2026-11-24), with her chakrams for arrows.
 		Role = "Archer",
 		Description = "Veiled steps, sharp rings.",
-		-- Every player's, in the game (owner, 2026-11-24).
-		Starter = true,
+		Exclusive = true,
 		-- On the podium she comes in with her chakrams (061, her first) and stays in its last frame (owner, 2026-11-27:
 		-- every other entrance tried, 065, 064, 058 and 017, and stepping into another stance, was worse).
 		-- Her aura the desert's dust her dash throws up, in its colour (ShadowEffects.Dust; owner, 2026-11-24).
@@ -3666,7 +3667,8 @@ Config.Heroes = {
 		},
 	},
 }
-Config.DefaultHero = "Shadowren"
+-- A starter, so every player owns him.
+Config.DefaultHero = "Kaeda"
 
 -- A dead hero waits `Base` seconds and `PerLevel` more for every level past the first, so deaths cost more as the
 -- match goes on; and `Streak` more for each time he died within `StreakWindow` seconds of his last death, at most
@@ -4093,7 +4095,10 @@ Config.Account = {
 	AlwaysWelcome = {},
 	-- NoPanicEU.
 	AlwaysNew = { 11931432876 },
-	AllHeroes = { 11859499496 },
+	AllHeroes = {},
+	-- Accounts that lose their bought and earned heroes whenever they come in, to see the heroes as a new player does:
+	-- mast3r (owner, 2026-11-30; until then in AllHeroes, which gives them back).
+	NoHeroes = { 11859499496 },
 	-- mast3r (DraivoGames) and NoPanicEU.
 	AllEmotes = { 11859499496, 11931432876 },
 }
@@ -4108,7 +4113,7 @@ Config.Account = {
 -- below; after reaching a new tier he cannot drop out of it for `Shield` matches, and dropping out of a tier puts him
 -- at one of `DemoteLp` (low, middle, high) by whether his rating stands `DemoteBand` below, near or above his new rank.
 -- Ranked opens at account level `Level` after `QuickPlays` other matches, and once the game has `Heroes` heroes for
--- those who own that many. A new season (Config.Season, a year as League's) pays the `Coins` of the highest of
+-- those who own that many. A new season (Config.Season, a year as League's) pays the `Gems` of the highest of
 -- `SeasonRewards` his best tier reached, lowers his rank `Reset` divisions and asks his placements again, which then
 -- place him no higher than that.
 -- Each tier's `Badge` is its shield (one GenerateImage sheet in design 14's look, Art/Icons/concepts/rank_badges_sheet.jpg;
@@ -4144,16 +4149,18 @@ Config.Ranked = {
 	Heroes = 8,
 	Reset = 4,
 	SeasonRewards = {
-		{ Tier = 3, Coins = 1000 },
-		{ Tier = 4, Coins = 2000 },
-		{ Tier = 5, Coins = 3500 },
+		{ Tier = 3, Gems = 100 },
+		{ Tier = 4, Gems = 200 },
+		{ Tier = 5, Gems = 300 },
 	},
 }
 
--- The season pass (design 13, Shared.Pass): `Levels` levels of `XpPerLevel` pass XP each. Every level has a reward on
--- the free track and one on the premium track: coins, or a boost that doubles the account and pass XP of the matches
--- played in the next `Boost` seconds. The premium track's last reward is the pass's exclusive hero (`Hero`, nil until
--- he is built); the premium track opens later, for Robux.
+-- The season pass (design 13, Shared.Pass), the BATTLE PASS: `Levels` levels of `XpPerLevel` pass XP each. Every
+-- level has a reward on the free track and one on the premium track: a hero, an emote, a boost that doubles the
+-- account and pass XP of the matches played in the next `Boost` seconds (free, at `BoostLevels`, so a new player
+-- reaches Ranked's level sooner), or gems (Config.Gems; owner, 2026-11-30): `FreeGems` on the free track, about a
+-- hundred in all, never a hero's price; `PremiumGems` on the premium track and `PremiumBigGems` at `BigLevels`, about
+-- 700 in all, more than a hero's. The premium track opens later, for Robux.
 -- A pass runs `Weeks` weeks, apart from the ranked season (Config.Season; owner, 2026-11-03): from a Friday at `Hour`
 -- o'clock Dutch time (summer time included) to the same hour `Weeks` weeks later, when the next begins. The first
 -- begins at the launch, on the Friday `Launch` ({ year, month, day }; nil until the date is known); before it runs a
@@ -4165,16 +4172,29 @@ Config.Pass = {
 	Levels = 30,
 	XpPerLevel = 500,
 	Boost = 3600,
-	Hero = nil :: string?,
+	BoostLevels = { 1, 7, 10, 15, 20, 25 },
+	FreeGems = 5,
+	PremiumGems = 25,
+	PremiumBigGems = 50,
+	BigLevels = { 5, 10, 15, 25 },
 	Premium = false,
+	-- Every pass has two heroes on each track (owner, 2026-11-30), `Exclusive` ones (Config.Heroes): one early and one
+	-- at the last level, at `HeroLevels`, in order. `Heroes` names them by the pass's number as `Emotes` does, new
+	-- heroes every pass. One he already owns pays `HeroGems` instead.
+	HeroLevels = { Free = { 3, 30 }, Premium = { 1, 30 } },
+	Heroes = {
+		[0] = { Free = { "Zahra", "Corvin" }, Premium = { "Jestrel", "Kraeven" } },
+		[1] = { Free = { "Zahra", "Corvin" }, Premium = { "Jestrel", "Kraeven" } },
+	} :: { [number]: { Free: { string }, Premium: { string } } },
+	HeroGems = 100,
 	-- Every pass has emotes (Config.Emotes) at the same levels (owner, 2026-11-03): two on the free track, the second
-	-- the cooler, and three on the premium track, the last the coolest, at `EmoteLevels`, in order. `Emotes` names
-	-- them by the pass's number; the test pass has the first's. Each track's first is in the first seven levels, so the
-	-- pass shows some variety as soon as it opens (owner, 2026-11-03).
-	EmoteLevels = { Free = { 5, 24 }, Premium = { 3, 20, 28 } },
+	-- the cooler, and four on the premium track (owner, 2026-11-30: one more), the last the coolest, at `EmoteLevels`,
+	-- in order. `Emotes` names them by the pass's number; the test pass has the first's. Each track's first is in the
+	-- first seven levels, so the pass shows some variety as soon as it opens (owner, 2026-11-03).
+	EmoteLevels = { Free = { 5, 24 }, Premium = { 3, 12, 20, 28 } },
 	Emotes = {
-		[0] = { Free = { "HeelToe", "SillyDance" }, Premium = { "Showtime", "Whirlwind", "Breakdance" } },
-		[1] = { Free = { "HeelToe", "SillyDance" }, Premium = { "Showtime", "Whirlwind", "Breakdance" } },
+		[0] = { Free = { "HeelToe", "SillyDance" }, Premium = { "Showtime", "Ritual", "Whirlwind", "Breakdance" } },
+		[1] = { Free = { "HeelToe", "SillyDance" }, Premium = { "Showtime", "Ritual", "Whirlwind", "Breakdance" } },
 	} :: { [number]: { Free: { string }, Premium: { string } } },
 }
 
@@ -4187,7 +4207,7 @@ Config.Pass = {
 -- Every dance of the pack is in `List` with its icon (owner, 2026-11-03), the ones of no pass yet kept for the next
 -- passes in this order (two free, three premium each): pass 2 QuickStep, BunnyHop; Wiggle, Twirl, RingDance. Pass 3
 -- SideShuffle, PumpIt; Flow, Hopscotch, Mambo. Pass 4 Swing, Festival; FireDance, FanDance, Spotlight. Pass 5 Jig,
--- Waltz; Harvest, Jive, PopStar. Left over: Ritual. Hype is the first match's own (`FirstMatch`, owner 2026-11-06,
+-- Waltz; Harvest, Jive, PopStar. Ritual went to the first pass as its fourth premium one. Hype is the first match's own (`FirstMatch`, owner 2026-11-06,
 -- Config.FirstMatch.Emote), earned only by playing it. Not to be used: 002 (the same as 003), 029 (as 017), 030 (as
 -- 031) and the Pole Dance (032, made for a pole the pack does not have).
 Config.Emotes = {
@@ -4338,17 +4358,15 @@ Config.Emotes = {
 	Slots = 7,
 }
 
--- What a match earns every player in it (MatchEnd): coins, account XP and pass XP for a win or a loss, more coins for a
--- better grade (`GradeCoins` by its letter), and twice the XP while a pass boost runs. The grade (S+ to D-, as
+-- What a match earns every player in it (MatchEnd): account XP and pass XP for a win or a loss, twice the XP while a
+-- pass boost runs; no gems (owner, 2026-11-30: gems come from Robux and the pass). The grade (S+ to D-, as
 -- League's) comes from a match score: kills, assists
 -- and deaths count `Kill`, `Assist` and `Death`, the share of his team's damage to heroes `Damage`, to the enemy Master
 -- `Master`, and every boost taken `Boost`; `Grades` are the least score of each grade. The best score of the winners
 -- is the MVP.
 Config.Rewards = {
-	Coins = { Win = 100, Loss = 50 },
 	AccountXp = { Win = 200, Loss = 120 },
 	PassXp = { Win = 150, Loss = 100 },
-	GradeCoins = { S = 40, A = 25, B = 15, C = 5, D = 0 },
 	Score = { Kill = 3, Assist = 1.5, Death = -1.5, Damage = 20, Master = 15, Boost = 3 },
 	Grades = {
 		{ "S+", 22 },
@@ -4401,11 +4419,25 @@ Config.HeroShop = {
 	Daily = 4,
 }
 
+-- The gems (owner, 2026-11-30): the menu's money, bought for Robux in the shop's packs and won a few at a time in the
+-- season pass (Config.Pass); a hero for sale costs his `Price` in gems, 450 to 850 (the cooler the dearer; owner,
+-- 2026-11-30), about five to ten euros of Robux. Each pack is a
+-- Developer Product (`Product`, its icon Tools/ui_textures.py gems' tiled heap) for `Robux`; the shop's card shows
+-- `Image` (the same heap without the tile) and `Tag`, and GemService adds its gems. The coins every account had
+-- before stay in its profile, worth nothing now.
+Config.Gems = {
+	Packs = {
+		{ Gems = 100, Robux = 99, Product = 3737795248, Image = "rbxassetid://91527224714095" },
+		{ Gems = 600, Robux = 549, Product = 3737795328, Image = "rbxassetid://121482254423707" },
+		{ Gems = 1300, Robux = 1099, Product = 3737795335, Image = "rbxassetid://97794748353110", Tag = "POPULAR" },
+		{ Gems = 2800, Robux = 2199, Product = 3737795348, Image = "rbxassetid://121436464491465", Tag = "BEST VALUE" },
+	},
+}
+
 -- A player's first match ever (owner, 2026-11-07): a real match like any other, where the tips (client Tips) show him
--- the armory and his attacks; at its end it pays `Coins` on top and the emote `Emote` (MatchEnd). A tip he has not
--- done comes back in his next matches, up to his first `TipGames`.
+-- the armory and his attacks; at its end it gives the emote `Emote` (MatchEnd). A tip he has not done comes back in
+-- his next matches, up to his first `TipGames`.
 Config.FirstMatch = {
-	Coins = 500,
 	Emote = "Hype",
 	TipGames = 3,
 }

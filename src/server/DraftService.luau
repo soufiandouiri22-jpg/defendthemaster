@@ -9,6 +9,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -31,9 +32,22 @@ local phase = "Waiting"
 local event: RemoteEvent
 local rng = Random.new()
 
--- A bot's hero: the first of his team's Lineup.botOrder his team has not picked yet, else Config.Bots.Hero.
+-- A bot's hero: the first of his team's Lineup.botOrder his team has not picked yet, else Config.Bots.Hero. In Studio
+-- the Workspace attribute "TestBots" ("Renka, Korrund, ...") puts those heroes first, to see them as bots: the first
+-- Config.Bots.TeamSize for Red, the rest for Blue.
 local function botHero(pick: Pick): string
 	local left = Lineup.botOrder(MatchSetup.seed(), pick.team)
+	local test = if RunService:IsStudio() then Workspace:GetAttribute("TestBots") else nil
+	if type(test) == "string" then
+		local names = string.split(string.gsub(test, "%s", ""), ",")
+		local from = if pick.team == "Red" then 1 else Config.Bots.TeamSize + 1
+		for i = math.min(#names, from + Config.Bots.TeamSize - 1), from, -1 do
+			local at = table.find(left, names[i])
+			if at then
+				table.insert(left, 1, table.remove(left, at))
+			end
+		end
+	end
 	for _, other in picks do
 		if other ~= pick and other.locked and other.team == pick.team then
 			local at = table.find(left, other.hero)

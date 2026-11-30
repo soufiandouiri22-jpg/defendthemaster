@@ -74,13 +74,13 @@ local function newSeason(data: Profile.Data)
 	local season = Config.Season.Number
 	local rank = data.Rank
 	if rank.Season < season then
-		local coins = 0
+		local gems = 0
 		for _, reward in Config.Ranked.SeasonRewards do
 			if rank.Peak >= reward.Tier then
-				coins = reward.Coins
+				gems = reward.Gems
 			end
 		end
-		data.Coins += coins
+		data.Gems += gems
 		Ranks.reset(rank)
 		rank.Season = season
 	end
@@ -136,12 +136,56 @@ local function testEmotes(data: Profile.Data)
 	end
 end
 
+-- In Studio with the Workspace attribute TestPassLevel (a level), every player's pass stands at that level with
+-- nothing claimed, to try claiming its rewards.
+local function testPass(data: Profile.Data)
+	local level = Workspace:GetAttribute("TestPassLevel")
+	if RunService:IsStudio() and typeof(level) == "number" then
+		data.Pass.Xp = (math.clamp(level, 1, Config.Pass.Levels) - 1) * Config.Pass.XpPerLevel
+		data.Pass.Claimed = {}
+	end
+end
+
+-- Every player's heroes before the starters were cut to five (owner, 2026-11-30): a profile from before then keeps
+-- them, so nobody loses a hero he played. Run before Reconcile, which would set KeptHeroes from the template.
+local FORMER_STARTERS = {
+	"Shadowren",
+	"Rowan",
+	"Mavorak",
+	"Mortael",
+	"Brontar",
+	"Jestrel",
+	"Korrund",
+	"Kaeda",
+	"Corvin",
+	"Haldrek",
+	"Renka",
+	"Astryn",
+	"Kraeven",
+	"Zahra",
+}
+local function keepHeroes(data: Profile.Data)
+	if data.KeptHeroes == nil then
+		for _, name in FORMER_STARTERS do
+			data.Heroes[name] = true
+		end
+		data.KeptHeroes = true
+	end
+end
+
 -- The accounts of Config.Account.AllHeroes own every hero, new ones too, whenever they come in.
 local function allHeroes(player: Player, data: Profile.Data)
 	if table.find(Config.Account.AllHeroes, player.UserId) then
 		for name in Config.Heroes do
 			data.Heroes[name] = true
 		end
+	end
+end
+
+-- The accounts of Config.Account.NoHeroes own only the starters, whenever they come in.
+local function noHeroes(player: Player, data: Profile.Data)
+	if table.find(Config.Account.NoHeroes, player.UserId) then
+		data.Heroes = {}
 	end
 end
 
@@ -170,6 +214,7 @@ local function load(player: Player)
 		return
 	end
 	profile:AddUserId(player.UserId)
+	keepHeroes(profile.Data)
 	profile:Reconcile()
 	profile.OnSessionEnd:Connect(function()
 		sessions[player] = nil
@@ -185,8 +230,10 @@ local function load(player: Player)
 	welcome(player, profile.Data)
 	makeNew(player, profile.Data)
 	allHeroes(player, profile.Data)
+	noHeroes(player, profile.Data)
 	allEmotes(player, profile.Data)
 	testEmotes(profile.Data)
+	testPass(profile.Data)
 	sessions[player] = profile
 	player:SetAttribute("ProfileLoaded", true)
 	publish(player, profile.Data)
@@ -232,6 +279,14 @@ function ProfileService.update<T>(player: Player, change: (data: Profile.Data) -
 	local result = change(profile.Data)
 	publish(player, profile.Data)
 	return result
+end
+
+-- Saves `player`'s data now rather than at the next autosave (after a purchase).
+function ProfileService.save(player: Player)
+	local profile = sessions[player]
+	if profile and profile:IsActive() then
+		profile:Save()
+	end
 end
 
 -- Runs `callback` with a player's data as he leaves, before it is saved and let go.

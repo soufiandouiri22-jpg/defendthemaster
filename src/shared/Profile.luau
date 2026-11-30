@@ -1,7 +1,7 @@
--- A player's saved data (ProfileService keeps it in a ProfileStore): his account coins and XP, the heroes he owns and
--- his favourite, his rank (Shared.Ranks), his mastery of each hero he played (Shared.Mastery), his season pass, his
--- totals and his settings. The coins here are the
--- account's, spent in the menu; the coins of a match (Config.Economy) are the match's own and are never saved.
+-- A player's saved data (ProfileService keeps it in a ProfileStore): his gems (Config.Gems) and XP, the heroes he owns
+-- and his favourite, his rank (Shared.Ranks), his mastery of each hero he played (Shared.Mastery), his season pass, his
+-- totals and his settings. The coins of a match (Config.Economy) are the match's own and are never saved; the account
+-- coins of before the gems stay, unused.
 
 local Config = require(script.Parent.Config)
 
@@ -21,8 +21,14 @@ export type Settings = {
 
 export type Data = {
 	Coins: number,
+	Gems: number,
+	-- The gem packs' purchases already paid out (GemService), by PurchaseId, with when: Roblox can ask again.
+	Purchases: { [string]: number },
 	Xp: number,
 	Heroes: { [string]: boolean },
+	-- Set on every profile made since the starters were cut to five; a profile without it is older and is given the
+	-- heroes everyone had before (ProfileService).
+	KeptHeroes: boolean?,
 	-- The emotes earned (Config.Emotes; the defaults are everyone's without being here).
 	Emotes: { [string]: boolean },
 	-- The emotes he put in the wheel's slots, in their order (Profile.wheel fills the rest), and those earned that he
@@ -48,8 +54,11 @@ export type Data = {
 function Profile.template(): Data
 	return {
 		Coins = Config.Account.StartCoins,
+		Gems = 0,
+		Purchases = {},
 		Xp = 0,
 		Heroes = {},
+		KeptHeroes = true,
 		Emotes = {},
 		Wheel = {},
 		SeenEmotes = {},

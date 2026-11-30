@@ -56,7 +56,13 @@ end
 UiStyle.BottomScale = 0.76
 -- The lobby's left column (the profile card, the party panel) at this share of its drawn size, so the party's heroes
 -- behind the player stand clear of it.
-UiStyle.SideScale = 0.85
+UiStyle.SideScale = 1
+-- How high the lobby's profile card is drawn, the party panel under it.
+UiStyle.CardHeight = 240
+UiStyle.PartyHeight = 590
+UiStyle.SideGap = 14
+-- The card's top, from the middle of the lobby's column, so the card and the panel stand centred in it.
+UiStyle.SideTop = -((UiStyle.CardHeight + UiStyle.PartyHeight) * UiStyle.SideScale + UiStyle.SideGap) / 2
 
 -- Draws `frame` at `scale` of its size, round its anchor point.
 function UiStyle.shrink(frame: GuiObject, scale: number)

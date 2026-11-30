@@ -9,7 +9,7 @@ local DAY = 86400
 
 local Pass = {}
 
-export type Reward = { Coins: number? } | { Boost: number? } | { Hero: string? } | { Emote: string }
+export type Reward = { Gems: number? } | { Boost: number? } | { Hero: string? } | { Emote: string }
 
 -- The Netherlands' hours ahead of UTC at `t`: two in summer time (from 01:00 UTC on the last Sunday of March to the
 -- last Sunday of October), else one.
@@ -72,9 +72,9 @@ function Pass.left(seconds: number): string
 	return count(math.max(1, math.ceil(seconds / 60)), "MINUTE")
 end
 
--- The pass's name for the screen: "PASS 3", or "TEST PASS" before the launch.
+-- The pass's name for the screen: "BATTLE PASS 3", or "BATTLE PASS" before the launch.
 function Pass.name(number: number): string
-	return if number == 0 then "TEST PASS" else "PASS " .. number
+	return if number == 0 then "BATTLE PASS" else "BATTLE PASS " .. number
 end
 
 -- The level of `xp`, the XP into it and what the next asks (both 0 at the last level).
@@ -86,45 +86,55 @@ function Pass.level(xp: number): (number, number, number)
 	return level, xp - (level - 1) * SETTINGS.XpPerLevel, SETTINGS.XpPerLevel
 end
 
--- The emote of pass `number`'s `track` ("Free" or "Premium") at `level`, if it has one there.
-local function emoteAt(number: number, track: string, level: number): string?
-	local emotes = SETTINGS.Emotes[number]
-	local at = table.find((SETTINGS.EmoteLevels :: any)[track], level)
-	return if emotes and at then (emotes :: any)[track][at] else nil
+-- What pass `number`'s `track` ("Free" or "Premium") has of `kind` ("Emotes" or "Heroes") at `level`, if anything.
+local function at(kind: string, number: number, track: string, level: number): string?
+	local named = (SETTINGS :: any)[kind][number]
+	local index = table.find((SETTINGS :: any)[if kind == "Emotes" then "EmoteLevels" else "HeroLevels"][track], level)
+	return if named and index then named[track][index] else nil
 end
 
--- The free track of pass `number` (the one running now when not given): coins growing with the level, a boost at every
--- fifth, and its emotes.
+-- The free track of pass `number` (the one running now when not given): its heroes and emotes, boosts at BoostLevels
+-- and a few gems at the rest.
 function Pass.free(level: number, number: number?): Reward
-	local emote = emoteAt(number or Pass.current(), "Free", level)
-	if emote then
+	local n = number or Pass.current()
+	local hero = at("Heroes", n, "Free", level)
+	local emote = at("Emotes", n, "Free", level)
+	if hero then
+		return { Hero = hero }
+	elseif emote then
 		return { Emote = emote }
-	elseif level % 5 == 0 then
+	elseif table.find(SETTINGS.BoostLevels, level) then
 		return { Boost = SETTINGS.Boost }
 	end
-	return { Coins = 100 + 50 * (level // 6) }
+	return { Gems = SETTINGS.FreeGems }
 end
 
--- The premium track: more coins, its emotes, and the pass's hero at the last level.
+-- The premium track: its heroes and emotes, and more gems at the rest.
 function Pass.premium(level: number, number: number?): Reward
-	local emote = emoteAt(number or Pass.current(), "Premium", level)
-	if emote then
+	local n = number or Pass.current()
+	local hero = at("Heroes", n, "Premium", level)
+	local emote = at("Emotes", n, "Premium", level)
+	if hero then
+		return { Hero = hero }
+	elseif emote then
 		return { Emote = emote }
-	elseif level == SETTINGS.Levels then
-		return { Hero = SETTINGS.Hero }
 	end
-	return { Coins = if level % 5 == 0 then 1500 else 1000 }
+	return { Gems = if table.find(SETTINGS.BigLevels, level) then SETTINGS.PremiumBigGems else SETTINGS.PremiumGems }
 end
 
--- Gives `data` (a Profile.Data) the pass reward `reward`.
+-- Gives `data` (a Profile.Data) the pass reward `reward`; a hero it already owns pays HeroGems instead.
 function Pass.grant(data: any, reward: Reward)
 	local r = reward :: any
-	if r.Coins then
-		data.Coins += r.Coins
+	if r.Gems then
+		data.Gems += r.Gems
 	elseif r.Boost then
 		data.Pass.BoostUntil = math.max(os.time(), data.Pass.BoostUntil) + r.Boost
 	elseif r.Hero and Config.Heroes[r.Hero] then
-		data.Heroes[r.Hero] = true
+		if data.Heroes[r.Hero] or Config.Heroes[r.Hero].Starter then
+			data.Gems += SETTINGS.HeroGems
+		else
+			data.Heroes[r.Hero] = true
+		end
 	elseif r.Emote and Config.Emotes.List[r.Emote] then
 		data.Emotes[r.Emote] = true
 	end

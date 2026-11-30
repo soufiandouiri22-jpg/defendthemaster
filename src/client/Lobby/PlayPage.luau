@@ -34,24 +34,26 @@ local MODE_NAMES = { QuickPlay = "QUICK PLAY", Ranked = "RANKED" }
 
 local function profileCard(page: Frame)
 	local player = Players.LocalPlayer
-	local card, inner = UiStyle.panel(page, UDim2.fromOffset(520, 300), UDim2.fromOffset(40, 0))
+	-- As wide as the party panel under it (Lobby.Party), so the two stand as one column.
+	local card, inner =
+		UiStyle.panel(page, UDim2.fromOffset(380, UiStyle.CardHeight), UDim2.new(0, 40, 0.5, UiStyle.SideTop))
 	UiStyle.shrink(card, UiStyle.SideScale)
-	Widgets.avatar(inner, player.UserId, 150, UDim2.fromOffset(18, 18))
-	local name = Widgets.label(inner, player.DisplayName, 42, C.Ink, "Left")
-	name.Size = UDim2.fromOffset(320, 48)
-	name.Position = UDim2.fromOffset(188, 20)
+	Widgets.avatar(inner, player.UserId, 110, UDim2.fromOffset(16, 16))
+	local name = Widgets.label(inner, player.DisplayName, 36, C.Ink, "Left")
+	name.Size = UDim2.fromOffset(214, 44)
+	name.Position = UDim2.fromOffset(140, 18)
 	name.TextTruncate = Enum.TextTruncate.AtEnd
-	local level = Widgets.label(inner, "LEVEL 1", 28, W.Muted, "Left")
-	level.Size = UDim2.fromOffset(300, 32)
-	level.Position = UDim2.fromOffset(188, 74)
-	local xp = UiStyle.bar(inner, UDim2.fromOffset(300, 22), UDim2.fromOffset(188, 112), C.Xp, C.XpDark)
-	local badge = Widgets.badge(inner, 1, 96, UDim2.fromOffset(28, 176))
-	local rank = Widgets.label(inner, "RECRUIT IV", 32, C.Ink, "Left")
-	rank.Size = UDim2.fromOffset(330, 38)
-	rank.Position = UDim2.fromOffset(138, 184)
-	local lp = Widgets.label(inner, "0 LP", 40, C.Ink, "Left")
-	lp.Size = UDim2.fromOffset(330, 44)
-	lp.Position = UDim2.fromOffset(138, 222)
+	local level = Widgets.label(inner, "LEVEL 1", 26, W.Muted, "Left")
+	level.Size = UDim2.fromOffset(214, 30)
+	level.Position = UDim2.fromOffset(140, 64)
+	local xp = UiStyle.bar(inner, UDim2.fromOffset(204, 20), UDim2.fromOffset(140, 100), C.Xp, C.XpDark)
+	local badge = Widgets.badge(inner, 1, 80, UDim2.fromOffset(24, 140))
+	local rank = Widgets.label(inner, "RECRUIT IV", 30, C.Ink, "Left")
+	rank.Size = UDim2.fromOffset(240, 36)
+	rank.Position = UDim2.fromOffset(116, 146)
+	local lp = Widgets.label(inner, "0 LP", 36, C.Ink, "Left")
+	lp.Size = UDim2.fromOffset(240, 40)
+	lp.Position = UDim2.fromOffset(116, 182)
 
 	ProfileClient.watch(function(data)
 		local lvl, into, need = Account.level(data.Xp)
@@ -61,10 +63,10 @@ local function profileCard(page: Frame)
 			badge:SetAttribute("Tier", 1)
 			rank.Text = "UNRANKED"
 			lp.Text = "PLACEMENTS " .. data.Rank.Placements .. "/" .. Config.Ranked.Placements
-			lp.TextSize = 28
+			lp.TextSize = 26
 			return
 		end
-		lp.TextSize = 40
+		lp.TextSize = 36
 		local shown = player:GetAttribute("RankShown") or data.Rank.Tier
 		badge:SetAttribute("Tier", shown)
 		rank.Text = string.upper(Ranks.label(shown, if Ranks.divided(shown) then data.Rank.Division else nil))
@@ -75,18 +77,19 @@ end
 local function passCard(page: Frame, api: any)
 	local outer, inner = Widgets.panel(
 		page,
-		UDim2.fromOffset(330, 290),
-		UDim2.new(1, -36, 0, 214),
+		UDim2.fromOffset(330, 256),
+		-- In the column, level with the profile card.
+		UDim2.new(1, -36, 0.5, UiStyle.SideTop),
 		Vector2.new(1, 0),
 		Pass.name((Pass.current(Workspace:GetServerTimeNow()))),
-		26
+		32
 	)
-	UiStyle.shrink(outer, 0.9)
+	UiStyle.shrink(outer, UiStyle.SideScale)
 	local level = Widgets.label(inner, "LEVEL 1", 26, C.Ink, "Left")
 	level.Size = UDim2.fromOffset(140, 30)
 	level.Position = UDim2.fromOffset(20, 104)
 	local bar = UiStyle.bar(inner, UDim2.fromOffset(120, 20), UDim2.fromOffset(20, 144), C.Xp, C.XpDark)
-	-- The free track's next reward waiting for him; once the season has its own hero, that hero.
+	-- The free track's next reward waiting for him.
 	local box = UiStyle.frame(inner, UDim2.fromOffset(136, 170), UDim2.new(1, -16, 0, 60), Vector2.new(1, 0))
 	UiStyle.corner(box, 8)
 	UiStyle.gradient(box, Color3.fromRGB(96, 70, 44), Color3.fromRGB(52, 34, 20))
@@ -106,10 +109,6 @@ local function passCard(page: Frame, api: any)
 		local lvl, into, need = Pass.level(data.Pass.Xp)
 		level.Text = "LEVEL " .. lvl
 		bar:set(if need > 0 then into / need else 1)
-		if Config.Pass.Hero then
-			show({ Hero = Config.Pass.Hero })
-			return
-		end
 		local waiting = math.min(Config.Pass.Levels, lvl + 1)
 		for l = 1, lvl do
 			if not data.Pass.Claimed[tostring(l)] then
@@ -382,11 +381,12 @@ local function emoteButton(page: Frame)
 end
 
 function PlayPage.build(page: Frame, api: any)
-	-- The player's card with his party 14 under it, the two in the middle of the room under the tab bar.
+	-- The player's card with his party under it, the two in the middle of the room under the tab bar; the pass card
+	-- level with the player's card.
 	local column = Widgets.middle(page, 904)
 	profileCard(column)
 	Party.build(column, api)
-	passCard(page, api)
+	passCard(column, api)
 	playArea(page, api)
 	emoteButton(page)
 	return nil

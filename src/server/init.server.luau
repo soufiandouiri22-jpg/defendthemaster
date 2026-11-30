@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Places = require(ReplicatedStorage.Shared.Places)
+local GemService = require(script.GemService)
 local Ladder = require(script.Ladder)
 local MenuService = require(script.MenuService)
 local ProfileService = require(script.ProfileService)
@@ -22,6 +23,7 @@ game:GetService("Players").CharacterAutoLoads = false
 TraceService.start()
 
 ProfileService.start()
+GemService.start()
 Ladder.start()
 MenuService.start()
 task.spawn(ShowcaseService.start)

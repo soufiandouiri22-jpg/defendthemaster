@@ -1547,10 +1547,18 @@ local function carry(b: Bot, now: number)
 		local align = holder(root)
 		local along = math.clamp((t - m.takeoff) / math.max(m.land - m.takeoff, 1e-3), 0, 1)
 		local under = m.from:Lerp(m.to, HeroKit.leapAlong(m.lift, along))
-		align.Position = under + Vector3.new(0, HeroKit.lift(m.lift, t), 0)
-		align.Enabled = true
+		local up = under + Vector3.new(0, HeroKit.lift(m.lift, t), 0)
+		if t < m.lift.Fall then
+			align.Position = up
+			align.Enabled = true
+			return
+		end
+		-- The fall is too fast for the constraint to follow: let go of it, it fell slowly from half way up, landing
+		-- well after the slam everyone sees where he lands (owner, 2026-11-30).
+		align.Enabled = false
+		root.CFrame = CFrame.new(if t >= m.lift.Land then m.to else up) * root.CFrame.Rotation
+		root.AssemblyLinearVelocity = Vector3.zero
 		if t >= m.lift.Land then
-			align.Enabled = false
 			b.move = nil
 		end
 		return

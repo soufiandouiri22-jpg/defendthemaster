@@ -34,6 +34,10 @@ return {
 	TutorialEdgeArrow = "rbxassetid://92633877175141",
 	HudCrown = "rbxassetid://101598854323035",
 	HudCoin = "rbxassetid://127769238687652",
+	-- The menu's gem, as the coin is drawn (Tools/ui_textures.py gems).
+	HudGem = "rbxassetid://113823776490614",
+	-- Roblox's own Robux sign, in the client's content.
+	Robux = "rbxasset://textures/ui/common/robux.png",
 	-- Over a party's heroes in the lobby (Lobby.Showcase): the leader's gold crown and a ready member's tick
 	-- (Tools/ui_textures.py party).
 	PartyCrown = "rbxassetid://123206691893801",

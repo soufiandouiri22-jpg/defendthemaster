@@ -85,7 +85,7 @@ local SHOWN = 5
 -- until it does, as ReplicatedStorage is not here yet), its height on the screen, the picture's size and its fingertip
 -- (where it clicks) in it; above every other screen, the loading screen (1000) included.
 local POINTER = "rbxassetid://124420581695634"
-local POINTER_HIGH = 54
+local POINTER_HIGH = 70
 local POINTER_PICTURE = Vector2.new(211, 238)
 local POINTER_TIP = Vector2.new(7, 11)
 local POINTER_ORDER = 2000
@@ -634,7 +634,9 @@ function Loading.preload(instances: { Instance | string }, seconds: number)
 		task.wait(0.1)
 	end
 	-- A loaded picture still takes a moment the first time it is drawn (the welcome screen's ability icons came in
-	-- late, owner 2026-10-31); once drawn it shows at once, so each is drawn here, small, under this screen.
+	-- late, owner 2026-10-31); once drawn it shows at once, so each is drawn here, small, under this screen. They stay
+	-- drawn for the whole visit: a picture nothing shows any more leaves memory, and the menu's pictures then loaded
+	-- again whenever a page made them anew (owner, 2026-11-30).
 	local any = false
 	for _, root in instances do
 		any = any or typeof(root) == "string"
@@ -642,11 +644,13 @@ function Loading.preload(instances: { Instance | string }, seconds: number)
 	if not any then
 		return
 	end
+	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local old = playerGui:FindFirstChild("KeptPictures")
 	local warm = Instance.new("ScreenGui")
-	warm.Name = "WarmPictures"
+	warm.Name = "KeptPictures"
 	warm.IgnoreGuiInset = true
 	warm.ResetOnSpawn = false
-	warm.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	warm.Parent = playerGui
 	warm.DisplayOrder = 999
 	local drawn = {}
 	for _, root in instances do
@@ -671,12 +675,14 @@ function Loading.preload(instances: { Instance | string }, seconds: number)
 		end
 		return false
 	end
+	if old then
+		old:Destroy()
+	end
 	while undrawn() and os.clock() - started < seconds do
 		task.wait(0.05)
 	end
 	RunService.RenderStepped:Wait()
 	RunService.RenderStepped:Wait()
-	warm:Destroy()
 end
 
 -- Takes the screen away at once (Loading.finish failed), so the player is never left behind it; the match's cards that
