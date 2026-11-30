@@ -1044,16 +1044,17 @@ Config.Minions = {
 	FirstWave = 10,
 	WaveInterval = 30,
 	-- Per doorway and wave, in marching order, down the doorway's own side; then its `Middle.Wave` through the middle.
-	-- Two doorways a team, so twenty minions a wave in all (owner, 2026-11-25: two down the side, not three).
-	Wave = { "Spitter", "Spitter" },
+	-- Two doorways a team, so twenty minions a wave in all (owner, 2026-11-30: three down the side, two through the
+	-- middle).
+	Wave = { "Spitter", "Spitter", "Spitter" },
 	-- At most this many waves of a lane's minions alive at once (owner, 2026-11-25); the rest of a wave stays home.
 	MaxWaves = 3,
-	-- The middle (owner, 2026-11-25): each doorway's three middle minions (owner, 2026-11-26: three each side of the
-	-- plateau, not two) leave it after its side ones and turn in, in one go, to `Ahead` studs before their own dais'
+	-- The middle (owner, 2026-11-25): each doorway's two middle minions (owner, 2026-11-30: two each side of the
+	-- plateau) leave it after its side ones and turn in, in one go, to `Ahead` studs before their own dais'
 	-- front, `Apart` studs off its middle on the doorway's side, so the two doorways' groups come by each other; each
 	-- group then passes the plateau on its doorway's side, `Around` studs from the middle, and goes on to the enemy
 	-- dais' front on that side.
-	Middle = { Wave = { "Spitter", "Spitter", "Spitter" }, Ahead = 28, Apart = 6, Around = 25 },
+	Middle = { Wave = { "Spitter", "Spitter" }, Ahead = 28, Apart = 6, Around = 25 },
 	-- The lanes pass the east and west gates this far from the centre, between the cover arcs and the pillars.
 	LaneRadius = 82,
 	Radius = 1.8,
