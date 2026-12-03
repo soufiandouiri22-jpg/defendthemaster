@@ -40,7 +40,7 @@ local MUSIC_IN, MUSIC_OUT = 0.75, 0.8
 local DROP = Color3.fromRGB(214, 222, 238)
 local DROP_LIT = 0.4
 local FALL = Vector3.new(0.12, -1, 0.06).Unit
--- The scream over the music now and then (its paranormal swell, all along, is the music's, Music.storm), a little
+-- The scream over the music (Music.storm) now and then, a little
 -- quieter than the music (owner, 2026-12-03); the seconds after the storm is full before the first (just after its
 -- roar: the ground's rumble, its landing and its roar first, unmasked; owner, 2026-12-03: it came late), then the
 -- seconds between.
@@ -456,15 +456,11 @@ function StormView.start()
 			watch(child)
 		end
 	end
-	-- Its horror sounds loaded ahead.
+	-- Its scream loaded ahead.
 	task.spawn(function()
-		local ahead = {}
-		for _, id in { Assets.StormScream, Assets.StormSwell } do
-			local one = Instance.new("Sound")
-			one.SoundId = id
-			table.insert(ahead, one)
-		end
-		ContentProvider:PreloadAsync(ahead)
+		local ahead = Instance.new("Sound")
+		ahead.SoundId = Assets.StormScream
+		ContentProvider:PreloadAsync({ ahead })
 	end)
 	Workspace.ChildAdded:Connect(found)
 	local existing = Workspace:FindFirstChild("Beast")

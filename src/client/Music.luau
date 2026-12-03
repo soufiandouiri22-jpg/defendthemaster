@@ -8,11 +8,10 @@
 -- 2026-11-03).
 -- While the player's own dance plays its song in the lobby, the track is quiet (Music.quiet; owner, 2026-11-27).
 -- While the beast's storm rages (StormView, Music.storm) the track crossfades to the storm's own (Assets.StormMusic,
--- its winds quiet under it and its paranormal swell over it all along), all the way out, as games change their music
+-- its winds quiet under it), all the way out, as games change their music
 -- for a boss (two tracks at once clash), and back after it.
 
 local ContentProvider = game:GetService("ContentProvider")
-local Debris = game:GetService("Debris")
 local ReplicatedFirst = game:GetService("ReplicatedFirst")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -37,13 +36,9 @@ local HELD = 10
 -- Seconds the track fades out and back in over while something quiets it (Music.quiet).
 local QUIET_FADE = 0.4
 -- The storm's track: its volume, and the seconds its passes through the loop (Assets.StormMusicLoop) overlap; the
--- volume of its winds under it (Assets.StormWinds), quiet in the background.
-local STORM_VOLUME, STORM_OVERLAP, WINDS_VOLUME = 0.6, 6, 0.15
--- The paranormal layer over it all along (Assets.StormSwell; owner, 2026-12-03): the swell, one 7 seconds long, again
--- and again from LAYER_FROM seconds in, a new one every LAYER_EVERY seconds rising as the last dies away, each a little
--- higher or lower (LAYER_PITCH) so it never sounds looped; how loud (the swell is some 10 dB louder than the music).
-local LAYER_VOLUME, LAYER_FROM, LAYER_EVERY, LAYER_PITCH =
-	0.3, 0.5, NumberRange.new(4.2, 5.2), NumberRange.new(0.92, 1.05)
+-- volume of its winds under it (Assets.StormWinds), quiet in the background: some 9 dB under the track, which is
+-- what is heard all along (owner, 2026-12-03: at 0.15 they were as loud as it).
+local STORM_VOLUME, STORM_OVERLAP, WINDS_VOLUME = 0.6, 6, 0.06
 
 local track: Sound? = nil
 local holds = 0
@@ -55,8 +50,6 @@ local stopped = false
 local storm, stormWant, stormFade = 0, 0, 1
 local voices: { Sound } = {}
 local winds: Sound? = nil
-local nextLayer = 0
-local rng = Random.new()
 local stepping: RBXScriptConnection? = nil
 
 -- The music's own group for the track (the lobby's or the match's) and for the storm's, inside the "Music" group
@@ -192,20 +185,6 @@ local function stepStorm(dt: number)
 		sound.Parent = group
 		sound:Play()
 		winds = sound
-	end
-	if os.clock() >= nextLayer then
-		nextLayer = os.clock() + rng:NextNumber(LAYER_EVERY.Min, LAYER_EVERY.Max)
-		local group = subgroup("Storm")
-		local layer = Instance.new("Sound")
-		layer.Name = "StormSwell"
-		layer.SoundId = Assets.StormSwell
-		layer.Volume = LAYER_VOLUME
-		layer.PlaybackSpeed = rng:NextNumber(LAYER_PITCH.Min, LAYER_PITCH.Max)
-		layer.TimePosition = LAYER_FROM
-		layer.SoundGroup = group
-		layer.Parent = group
-		layer:Play()
-		Debris:AddItem(layer, 12)
 	end
 	if #voices == 0 then
 		local first = voice()

@@ -178,8 +178,8 @@ return {
 	-- lower (BeastView's DEATH_PITCH) so it sounds as big as the beast.
 	BeastDeath = "rbxassetid://9125628598",
 	-- The storm the beast brings (StormView, Music.storm; owner, 2026-12-03), from Roblox's licensed library
-	-- (Docs/Third_Party.md): its music, Universfield's "Dark Horror Soundscape" from Pixabay (the owner's pick, quiet
-	-- under the rain), looped over its full middle `StormMusicLoop` (the two ends overlapping; it swells in over its first
+	-- (Docs/Third_Party.md): its music, Universfield's "Dark Horror Soundscape" from Pixabay (the owner's pick, heard
+	-- all along), looped over its full middle `StormMusicLoop` (the two ends overlapping; it swells in over its first
 	-- ten seconds and dies away over its last eight); Pro Sound Effects' steady heavy rain on grass
 	-- ("Rain Heavy Rainfall Grass Wooden Roof 2", a loop); its "Thunder Sharp Booming Strikes Rumbling 4" for a strike
 	-- close by and "Thunder And Rain 1" from `ThunderFarFrom` for a far one rolling.
@@ -192,12 +192,9 @@ return {
 	LandGustPeak = 1.3,
 	StormMusic = "rbxassetid://92740479213659",
 	-- Quiet under it, soundreality's "Horror Rumble Winds" from Pixabay, its steady middle looped (Tools/storm_winds.py).
-	-- Over it all along, alesiadavina's "Paranormal Horror Sound Effect 1 Vol 003", a swell, loudest about four seconds
-	-- in, gone by seven; over that now and then jusatti890's "Scream Horror SFX", building to a scream about fourteen
-	-- seconds in, gone by twenty-two, played from its last run-up (`StormScreamFrom`, a quiet moment); both from
-	-- Pixabay, the owner's picks.
+	-- Over it now and then jusatti890's "Scream Horror SFX", building to a scream about fourteen seconds in, gone by
+	-- twenty-two, played from its last run-up (`StormScreamFrom`, a quiet moment); from Pixabay, the owner's pick.
 	StormWinds = "rbxassetid://130450248033493",
-	StormSwell = "rbxassetid://138169260481843",
 	StormScream = "rbxassetid://101010327327196",
 	StormScreamFrom = 11,
 	StormMusicLoop = { 10, 61 },

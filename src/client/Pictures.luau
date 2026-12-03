@@ -60,7 +60,6 @@ local SOUNDS = {
 	ThunderNear = true,
 	ThunderFar = true,
 	StormMusic = true,
-	StormSwell = true,
 	StormWinds = true,
 	StormScream = true,
 	LandBoom = true,
