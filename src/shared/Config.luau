@@ -4382,7 +4382,7 @@ Config.Season = {
 -- (ProfileService): their next matches are their first, with its tips and bonus (Config.FirstMatch), to try them in
 -- the real game; their totals and rank stay (owner, 2026-11-11; NoPanicEU's since 2026-11-27). The
 -- accounts of `AllHeroes` own every hero, a new
--- one as soon as it is in the game (ProfileService): the owner's main account, mast3r (owner, 2026-11-23); those of
+-- one as soon as it is in the game (ProfileService); those of
 -- `AllEmotes` every emote, to try them all (owner, 2026-11-27).
 Config.Account = {
 	StartCoins = 500,
@@ -4392,10 +4392,11 @@ Config.Account = {
 	AlwaysWelcome = {},
 	-- NoPanicEU.
 	AlwaysNew = { 11931432876 },
-	AllHeroes = {},
+	-- mast3r (DraivoGames) and NoPanicEU (owner, 2026-12-03).
+	AllHeroes = { 11859499496, 11931432876 },
 	-- Accounts that lose their bought and earned heroes whenever they come in, to see the heroes as a new player does:
-	-- mast3r (owner, 2026-11-30; until then in AllHeroes, which gives them back).
-	NoHeroes = { 11859499496 },
+	-- mast3r from 2026-11-30 till 2026-12-03 (owner).
+	NoHeroes = {},
 	-- mast3r (DraivoGames) and NoPanicEU.
 	AllEmotes = { 11859499496, 11931432876 },
 }
