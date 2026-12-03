@@ -36,6 +36,12 @@ KEYCHAIN_SERVICE = "DefendTheMaster.RobloxOpenCloud"
 RATE = 44100
 GAP = 0.3
 
+
+def lancer(sound_id):
+    """The Lancer pack's recording `sound_id`, for a hero of another pack."""
+    return next((ROOT / "Vendor/Lancer/Sounds/Audio").rglob(f"* - {sound_id}.wav"))
+
+
 PACKS = {
     "ShadowDuelist": {
         "folder": ROOT / "Vendor/ShadowDuelist/Sounds",
@@ -105,6 +111,7 @@ PACKS = {
             # Mortael's attacks (Config.Heroes.Mortael.Kit) and the clips under them.
             "RA-SCW-023", "RA-SCW-024", "RA-SCW-025", "RA-SCW-038", "RA-SCW-035", "RA-SCW-086", "RA-SCW-057",
             "RA-SCW-005", "RA-SCW-006", "RA-SCW-007", "RA-SCW-002", "RA-SCW-011", "RA-SCW-013", "RA-SCW-033",
+            "RA-SCW-062",
         ],
         "footsteps": {"surface": "sand", "footwear": "boots", "character_variant": "m", "gait_variant": "f"},
         # His fall's cloth: the first garment's body movements only, not all 49 of the pack's.
@@ -130,6 +137,38 @@ PACKS = {
                 (1.94, ["A1673babe6052", "A715b73045d72", "Aec6ee6730a76"], 0.9),
                 (2.24, ["A1673babe6052", "A715b73045d72", "Aec6ee6730a76"], 0.45),
             ],
+            # His R (Config's R, played at 1.2, so a recording's lead to its loudest is 1.2 times as long here) has
+            # only footsteps: the basic attack's swishes on each swing of the scythe (the blade fastest at 0.43, 0.88,
+            # 1.10, 1.67, in the spins at 2.05, 2.78 and 3.10, raised overhead at 3.50), and the Lancer's fire: a burst
+            # as the ring wakes, its roar under the whirling, fire rushing past in the spins and swelling into the
+            # tip till he lets go at 3.85 (the Release event; the fireball's burst is the Blast event).
+            "RA-SCW-062": [
+                (0.0, ["FireWake"], 0.7),
+                (0.15, ["FireRing"], 0.55),
+                (0.36, ["A1673babe6052", "A715b73045d72", "Aec6ee6730a76"], 0.5),
+                (0.81, ["A1673babe6052", "A715b73045d72", "Aec6ee6730a76"], 0.85),
+                (1.03, ["A1673babe6052", "A715b73045d72", "Aec6ee6730a76"], 0.6),
+                (1.60, ["A1673babe6052", "A715b73045d72", "Aec6ee6730a76"], 0.7),
+                (1.69, ["FirePast"], 0.6),
+                (1.98, ["A1673babe6052", "A715b73045d72", "Aec6ee6730a76"], 0.5),
+                (2.53, ["FireGather"], 0.7),
+                (2.66, ["FireRush"], 0.6),
+                (2.71, ["A1673babe6052", "A715b73045d72", "Aec6ee6730a76"], 0.6),
+                (3.03, ["A1673babe6052", "A715b73045d72", "Aec6ee6730a76"], 0.55),
+                (3.43, ["A1673babe6052", "A715b73045d72", "Aec6ee6730a76"], 0.75),
+            ],
+        },
+        # The Lancer's Inferno Dive (RA-LAN-051) recordings his R plays: a fiery whoosh (loudest 0.4 s in), a roar
+        # dying away over 3.5 s, a whoosh (0.3 s) and a short rush (0.1 s) of fire, a swell from silence (1.1 s),
+        # the burst it starts with and its blast, both loudest at once.
+        "files": {
+            "FireWake": (lancer("A2a9185543af6"), 0.0),
+            "FireRing": (lancer("A9a390b4801e6"), 0.0),
+            "FirePast": (lancer("A81e188ab56a7"), 0.0),
+            "FireRush": (lancer("A26e07810b762"), 0.0),
+            "FireGather": (lancer("A2352ff6a37cd"), 0.0),
+            "FireRelease": (lancer("Aff6309699868"), 0.0),
+            "FireBlast": (lancer("A7aec55459821"), 0.0),
         },
         # Recordings no cue plays any more that stay in the uploaded file, so its regions keep matching: 058's
         # three swishes, the finisher's sound before 2026-10-31, which ran out of step with it.
@@ -140,6 +179,8 @@ PACKS = {
         },
         "events": {
             "Slam": (["Slam"], 0.9),
+            "Release": (["FireRelease"], 0.9),
+            "Blast": (["FireBlast"], 1.0),
         },
     },
     "GreatswordKnight": {
