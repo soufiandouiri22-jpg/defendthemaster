@@ -3,7 +3,7 @@
 -- over `In` seconds, in the order a real storm comes in: the fog thickens and the sky darkens to one overcast sheet
 -- first (thick grey haze over the arena's own sky: a sky can only be swapped, and every swap showed), then the light
 -- goes dark, cold and grey, then the rain sets in, heavier and heavier, with its sound; and the music crossfades to
--- the storm's own (Music.storm), a horror scream over it now and then. As it bursts out of the ground the
+-- the storm's own (Music.storm), a horror scream or a paranormal swell over it now and then. As it bursts out of the ground the
 -- sky flashes; once the storm is full lightning flashes every `Flash.Every` seconds, now and then a bolt far off, its
 -- thunder after it, close or rolling far. From its death ("Dead", or gone) it all goes back over `Out` seconds, the
 -- rain first, the sky last, and the arena's own light is back exactly as it was. Only this client's view: the
@@ -40,12 +40,16 @@ local MUSIC_IN, MUSIC_OUT = 0.75, 0.8
 local DROP = Color3.fromRGB(214, 222, 238)
 local DROP_LIT = 0.4
 local FALL = Vector3.new(0.12, -1, 0.06).Unit
--- The scream over the music (Music.storm) now and then, a little
--- quieter than the music (owner, 2026-12-03); the seconds after the storm is full before the first (just after its
--- roar: the ground's rumble, its landing and its roar first, unmasked; owner, 2026-12-03: it came late), then the
--- seconds between.
-local SCREAM_VOLUME = 0.35
-local SCREAM_FIRST, SCREAM_EVERY = 5, NumberRange.new(20, 30)
+-- Its cries over the music (Music.storm) now and then, by turns (owner, 2026-12-03): the scream, a little quieter
+-- than the music, and the paranormal swell as loud as it at its loudest (the swell's top some 3 dB under the
+-- scream's); each its sound, from where in it, how loud and how long it lasts. The seconds after the storm is full
+-- before the first, the scream (just after its roar: the ground's rumble, its landing and its roar first, unmasked;
+-- owner, 2026-12-03: it came late), then the seconds between one and the next.
+local CRIES = {
+	{ id = Assets.StormScream, from = Assets.StormScreamFrom, volume = 0.35, lasts = 20 },
+	{ id = Assets.StormSwell, from = 0, volume = 0.5, lasts = 13 },
+}
+local CRY_FIRST, CRY_EVERY = 5, NumberRange.new(12, 18)
 -- How loud the rain is at its full, and the thunder close by and far off.
 local RAIN_VOLUME, NEAR_VOLUME, FAR_VOLUME = 0.75, 1.3, 1.8
 -- A flash's flicker: each pulse's start (seconds), height and fall (the share left after a second is e^(-1/fall)).
@@ -95,7 +99,7 @@ local grade: ColorCorrectionEffect? = nil
 local rain: Rain? = nil
 local flashes: { Flash } = {}
 local nextFlash = math.huge
-local nextScream = math.huge
+local nextCry, cries = math.huge, 1
 local current: Model? = nil
 
 local function smooth(x: number): number
@@ -219,15 +223,17 @@ local function flicker(t: number): number
 	return most
 end
 
-local function scream()
+local function cry()
+	local one = CRIES[cries]
+	cries = cries % #CRIES + 1
 	local s = Instance.new("Sound")
-	s.SoundId = Assets.StormScream
-	s.TimePosition = Assets.StormScreamFrom
-	s.Volume = SCREAM_VOLUME
+	s.SoundId = one.id
+	s.TimePosition = one.from
+	s.Volume = one.volume
 	s.SoundGroup = Preferences.group("Music")
 	s.Parent = SoundService
 	s:Play()
-	Debris:AddItem(s, 31)
+	Debris:AddItem(s, one.lasts)
 end
 
 local function thunder(close: boolean)
@@ -384,9 +390,9 @@ local function step(dt: number)
 		flashNow(1, true)
 		nextFlash = os.clock() + rng:NextNumber(FLASH.Every.Min, FLASH.Every.Max)
 	end
-	if want > 0 and os.clock() >= nextScream then
-		scream()
-		nextScream = os.clock() + rng:NextNumber(SCREAM_EVERY.Min, SCREAM_EVERY.Max)
+	if want > 0 and os.clock() >= nextCry then
+		cry()
+		nextCry = os.clock() + rng:NextNumber(CRY_EVERY.Min, CRY_EVERY.Max)
 	end
 	local flash = flashing()
 	if level > 0 or flash > 0 then
@@ -423,11 +429,11 @@ local function storm(on: boolean)
 	want = target
 	if on then
 		nextFlash = os.clock() + STORM.In + rng:NextNumber(FLASH.Every.Min, FLASH.Every.Max) * 0.5
-		nextScream = os.clock() + STORM.In + SCREAM_FIRST
+		nextCry, cries = os.clock() + STORM.In + CRY_FIRST, 1
 		Music.storm(true, STORM.In * MUSIC_IN)
 	else
 		nextFlash = math.huge
-		nextScream = math.huge
+		nextCry = math.huge
 		Music.storm(false, STORM.Out * MUSIC_OUT)
 	end
 end
@@ -456,11 +462,15 @@ function StormView.start()
 			watch(child)
 		end
 	end
-	-- Its scream loaded ahead.
+	-- Its cries loaded ahead.
 	task.spawn(function()
-		local ahead = Instance.new("Sound")
-		ahead.SoundId = Assets.StormScream
-		ContentProvider:PreloadAsync({ ahead })
+		local ahead = {}
+		for _, one in CRIES do
+			local s = Instance.new("Sound")
+			s.SoundId = one.id
+			table.insert(ahead, s)
+		end
+		ContentProvider:PreloadAsync(ahead)
 	end)
 	Workspace.ChildAdded:Connect(found)
 	local existing = Workspace:FindFirstChild("Beast")

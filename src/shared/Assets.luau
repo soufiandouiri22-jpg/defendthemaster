@@ -192,9 +192,12 @@ return {
 	LandGustPeak = 1.3,
 	StormMusic = "rbxassetid://92740479213659",
 	-- Quiet under it, soundreality's "Horror Rumble Winds" from Pixabay, its steady middle looped (Tools/storm_winds.py).
-	-- Over it now and then jusatti890's "Scream Horror SFX", building to a scream about fourteen seconds in, gone by
-	-- twenty-two, played from its last run-up (`StormScreamFrom`, a quiet moment); from Pixabay, the owner's pick.
+	-- Over it now and then, by turns, jusatti890's "Scream Horror SFX", building to a scream about fourteen seconds in,
+	-- gone by twenty-two, played from its last run-up (`StormScreamFrom`, a quiet moment), and alesiadavina's
+	-- "Paranormal Horror Sound Effect 1 Vol 003", a swell, loudest about four seconds in, gone by seven; both from
+	-- Pixabay, the owner's picks.
 	StormWinds = "rbxassetid://130450248033493",
+	StormSwell = "rbxassetid://138169260481843",
 	StormScream = "rbxassetid://101010327327196",
 	StormScreamFrom = 11,
 	StormMusicLoop = { 10, 61 },
