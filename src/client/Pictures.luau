@@ -54,7 +54,18 @@ local SOUNDS = {
 	BeastRumble = true,
 	BeastBurst = true,
 	BeastRoar = true,
+	BeastGrowls = true,
 	BeastDeath = true,
+	Rain = true,
+	ThunderNear = true,
+	ThunderFar = true,
+	StormMusic = true,
+	StormSwell = true,
+	StormWinds = true,
+	StormScream = true,
+	LandBoom = true,
+	LandBlast = true,
+	LandGust = true,
 }
 
 local Pictures = {}

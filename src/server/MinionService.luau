@@ -434,14 +434,16 @@ local function think(m: Minion, combatants: { Target }, now: number)
 	m.target = target
 
 	-- In Studio the Workspace attribute "TestMinionsStill" keeps every minion where it stands (it still turns and
-	-- attacks), for tests that measure from them (Tools/Tests/reach_test.luau).
+	-- attacks), for tests that measure from them (Tools/Tests/reach_test.luau); in the attack videos (TestGround's
+	-- "TestReel") it does not turn either, but faces the hero as it was set (owner, 2026-12-02: one looked away).
 	local still = RunService:IsStudio() and Workspace:GetAttribute("TestMinionsStill") == true
+	local fixed = still and Workspace:GetAttribute("TestReel") ~= nil
 	local step = if still then 0 else m.stats.Speed * TICK
 	if target then
 		local offset = positionOf(target) - m.position
 		local gap = offset.Magnitude - radiusOf(target) - SETTINGS.Radius
 		if gap <= m.stats.Range then
-			if offset.Magnitude > 0.01 then
+			if offset.Magnitude > 0.01 and not fixed then
 				m.facing = flat(offset).Unit
 			end
 			if now >= m.nextAttack then
@@ -722,9 +724,10 @@ export type Layout = {
 	map: Folder,
 }
 
--- A `team` minion of `kind` at `at`, whose path ends where it stands (Studio's tests and test ground); its root.
-function MinionService.spawnAt(team: string, kind: string, at: Vector3): BasePart?
-	local door = CFrame.new(at)
+-- A `team` minion of `kind` at `at`, facing `face` (a direction) if given, whose path ends where it stands (Studio's
+-- tests and test ground); its root.
+function MinionService.spawnAt(team: string, kind: string, at: Vector3, face: Vector3?): BasePart?
+	local door = if face then CFrame.lookAt(at, at + face) else CFrame.new(at)
 	return spawn(team, kind, door, { path = { flat(at) }, wave = SETTINGS.Wave, index = 0 })
 end
 

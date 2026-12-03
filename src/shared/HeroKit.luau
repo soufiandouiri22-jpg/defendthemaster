@@ -35,9 +35,15 @@ function HeroKit.heldAt(target: Instance, height: number): (Vector3?, Vector3?)
 	return Vector3.new(at.X, height, at.Z), look
 end
 
--- The times a Throw lets go, in order: its `Releases`, or its one `Release`.
+-- The times a Throw lets go, in order, in seconds from the cast: its `Releases`, or its one `Release`, its motion
+-- played at its `Speed`.
 function HeroKit.releases(kit: any): { number }
-	return kit.Releases or { kit.Release }
+	local speed = kit.Speed or 1
+	local times = {}
+	for i, time in kit.Releases or { kit.Release } do
+		times[i] = time / speed
+	end
+	return times
 end
 
 -- How high an Ascend (`kit`) holds the hero above where he cast it, `t` seconds after: easing up from RiseStart to

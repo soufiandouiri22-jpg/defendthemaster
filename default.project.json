@@ -241,7 +241,10 @@
 			"StarterPlayerScripts": {
 				"$ignoreUnknownInstances": true,
 				"Client": {
-					"$path": "src/client"
+					"$path": "src/client",
+					"Rain": {
+						"$path": "Lib/Rain/Rain.luau"
+					}
 				}
 			},
 			"StarterCharacterScripts": {

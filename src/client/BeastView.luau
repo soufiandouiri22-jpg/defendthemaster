@@ -4,14 +4,17 @@
 -- half second the ground bulges up. Then it bursts: a real hole opens in the sand (the floor cut by CSG, with a shaft
 -- of earth and rock under it and the torn crust standing up round its edge), clods and crystals fly up and fall back
 -- round it, dust shoots up, and the beast flies out of it nose first, in an arc `Height` studs high that hangs for a
--- moment at its top, legs tucked, to slam down on all fours at its "Land", where the dust rings out and the camera
--- jolts. Then it roars. The hole stays `Crater` seconds; then its clods sink and the sand closes. The beast is
+-- moment at its top, legs tucked, to slam down on all fours at its "Land" with a bang and a flash, where the dust
+-- rings out, a gust of smoke blows out over the whole arena and the camera jolts (the bang, flash and smoke only as
+-- it first comes, not when let loose by its key). Then it roars, and after that only growls now and then. The hole
+-- stays `Crater` seconds; then its clods sink and the sand closes. The beast is
 -- ReplicatedStorage.Beast, its joints (bones or Motor6Ds) posed here every frame: its own Idle and Roar from its
 -- KeyframeSequences, and the flight and the landing made here for its rig, the model's "Rig" attribute ("Serpent",
 -- "Beetle" or "Burrower"); its "Front" attribute is the side of its pivot its head is on (1 for +Z, -1 for -Z). Landed,
 -- it lies round its coil's middle ("Centre"), turns to the server's "Look", plays its Attack clip from each "Bite" and
 -- shows its name and health over it; dead ("DiedAt"), it falls with its Death clip and sinks into the sand.
 
+local ContentProvider = game:GetService("ContentProvider")
 local Debris = game:GetService("Debris")
 local GeometryService = game:GetService("GeometryService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -54,9 +57,10 @@ local PITCH_UP, PITCH_DOWN = math.rad(80), math.rad(-50)
 local DIP, SPRING, BLEND = 0.35, 7, 0.25
 -- How far the shaking reaches. Its first coming everyone feels as hard and hears its rumble, burst, landing and roar
 -- at ALL_VOLUME of their volume wherever they stand, besides them from where it comes (owner, 2026-11-29: everyone
--- has to notice it come); one let loose is felt and heard near.
+-- has to notice it come; 2026-12-03, louder and harder still); one let loose is felt and heard near. Its sounds where
+-- it is carry as loud up to NEAR studs off.
 local SHAKE_FAR = 140
-local ALL_VOLUME = 0.6
+local ALL_VOLUME, ALL_SHAKE, NEAR = 0.85, 1.3, 60
 -- Where the rocks' first crash is in the burst's recording, and where the roar swells in the roars' (measured by
 -- PlaybackLoudness).
 local BURST_FROM, ROAR_FROM = 1, 0.5
@@ -77,6 +81,27 @@ local BAR_WIDTH, BAR_HEIGHT, BAR_NAME, BAR_OVER, BAR_FAR = 132, 16, 18, 3, 75
 -- Up close it comes down to stay this many pixels below the screen's top (clear of the score and the tip under it),
 -- never lower than BAR_LOWEST studs over the floor, easing there (the share left each second is e^-BAR_EASE).
 local BAR_MARGIN, BAR_LOWEST, BAR_EASE = 170, 6, 8
+-- Its landing's wave (smokeWave): how far it rolls (across the whole arena from anywhere in it), in how many seconds,
+-- how sharply it slows (its share of the way after a share t of the time is 1 - (1 - t)^WAVE_EASE), from how many
+-- points round it, how high its smoke rides; the share of its time after which its wind, dust and pebbles stop and
+-- after which its smoke only fades; how many pebbles it flings up; its smoke's grey (mixed into the sand's colour)
+-- and its streaks of wind (the Rain module's streak, Lib/Rain, Docs/Third_Party.md).
+local WAVE_REACH, WAVE_TIME, WAVE_EASE, WAVE_RAYS, WAVE_HIGH = 250, 10, 1.45, 72, 7
+local WAVE_CALM, WAVE_FADE, WAVE_PEBBLES = 0.6, 0.75, 220
+-- It bursts out from under its coil's edge and leaves smoke behind only past its whole body, so its roar is seen
+-- (owner, 2026-12-03: its roar was lost in the smoke).
+local WAVE_FROM, WAVE_CLEAR = SETTINGS.Radius, SETTINGS.Radius * 2.5
+local WAVE_GREY = Color3.fromRGB(120, 124, 132)
+local WAVE_STREAK = "rbxassetid://1822883048"
+-- How loud the ground's rumble is as it starts and at its end.
+local RUMBLE_VOLUME = { 1.2, 3.2 }
+-- How loud its growls are.
+local GROWL_VOLUME = 1.8
+-- As it growls it opens its mouth and moves its head as in its Roar clip, spread over the growl, laid over how it
+-- slithers or lies: these joints, by these shares of the clip's (owner, 2026-12-03: its mouth open, a little of the
+-- roar's moves, not rearing up); fading in and out over GROWL_EASE seconds.
+local GROWL_POSE = { Jaw = 1, Head = 0.5, Neck2 = 0.35 }
+local GROWL_EASE = { 0.25, 0.4 }
 -- Its dying cry's speed: lower and slower, a giant's.
 local DEATH_PITCH = 0.7
 local BAR_TOP, BAR_BOTTOM = Color3.fromRGB(196, 222, 110), Color3.fromRGB(96, 132, 44)
@@ -120,6 +145,12 @@ type Show = {
 	flightFor: number,
 	rammed: number?,
 	bitten: number?,
+	lastGrowl: number?,
+	-- The growl it gave last (Assets.BeastGrowls).
+	growled: number?,
+	-- When its growl began and how long it lasts.
+	growlAt: number?,
+	growlFor: number,
 	dead: boolean,
 	diedAt: number,
 	sank: boolean,
@@ -201,7 +232,7 @@ local function sound(id: string, at: Vector3, volume: number, start: number?, le
 	s.Volume = volume
 	s.SoundGroup = Preferences.group("Effects")
 	s.RollOffMode = Enum.RollOffMode.InverseTapered
-	s.RollOffMinDistance = 40
+	s.RollOffMinDistance = NEAR
 	s.RollOffMaxDistance = 500
 	s.TimePosition = start or 0
 	s.Parent = spot
@@ -243,7 +274,7 @@ local function shake(at: Vector3, strength: number, duration: number, all: boole
 		return
 	end
 	local away = (camera.CFrame.Position - at).Magnitude
-	local near = if all then 1 else math.clamp(1 - away / SHAKE_FAR, 0.15, 1)
+	local near = if all then ALL_SHAKE else math.clamp(1 - away / SHAKE_FAR, 0.15, 1)
 	HeroCamera.shake(strength * near, duration)
 end
 
@@ -302,6 +333,211 @@ local function dustRing(holder: Instance, at: Vector3, radius: number, count: nu
 		p:Emit(2)
 		Debris:AddItem(p.Parent :: Instance, 3)
 	end
+end
+
+-- Its landing's wave (owner, 2026-12-03: a round gust of smoke that starts at it and grows round it through the whole
+-- arena, slow and cinematic, with pebbles): a ring of WAVE_RAYS points round `at` rolling out WAVE_REACH studs in
+-- WAVE_TIME seconds, a burst at first, then slower and slower. Each point carries its smoke with it (locked to it, so
+-- the ring stays a ring): billowing grey over the ground, a skirt of dust low under it, streaks of wind ahead while it
+-- is fast; a thin wake of smoke stays behind it and drifts up; pebbles and clods are flung up at its front, bounce and
+-- lie. As it passes the camera it jolts, the gust howling past loudest then.
+local function smokeWave(s: Show, at: Vector3, color: Color3)
+	local smokeColor = ColorSequence.new(color:Lerp(WAVE_GREY, 0.45))
+	local dustColor = ColorSequence.new(color:Lerp(WAVE_GREY, 0.15))
+	local rays: { { low: Attachment, high: Attachment, way: Vector3, fast: { ParticleEmitter }, wake: ParticleEmitter } } =
+		{}
+	local function smoke(parent: Attachment, props: { [string]: any }): ParticleEmitter
+		local p = Instance.new("ParticleEmitter")
+		p.Enabled = false
+		p.Texture = SMOKE
+		p.LightInfluence = 1
+		p.Rotation = NumberRange.new(0, 360)
+		p.RotSpeed = NumberRange.new(-20, 20)
+		for key, value in props do
+			(p :: any)[key] = value
+		end
+		p.Parent = parent
+		return p
+	end
+	for i = 1, WAVE_RAYS do
+		local angle = (i / WAVE_RAYS) * math.pi * 2
+		local way = Vector3.new(math.cos(angle), 0, math.sin(angle))
+		local from = at + way * WAVE_FROM
+		local facing = CFrame.lookAt(from, from + way) * CFrame.Angles(-math.pi / 2 + 0.25, 0, 0)
+		local low, high = Instance.new("Attachment"), Instance.new("Attachment")
+		low.CFrame, high.CFrame = facing, facing
+		low.Parent, high.Parent = Workspace.Terrain, Workspace.Terrain
+		-- Its body: big puffs riding with it all the way, swelling as it slows, and more of them all along.
+		local body = smoke(high, {
+			LockedToPart = true,
+			Color = smokeColor,
+			Size = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 10, 3),
+				NumberSequenceKeypoint.new(0.4, 24, 4),
+				NumberSequenceKeypoint.new(1, 34, 5),
+			}),
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(0.12, 0.18),
+				NumberSequenceKeypoint.new(0.6, 0.35),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+			Lifetime = NumberRange.new(2.2, 3.2),
+			Speed = NumberRange.new(1, 5),
+			SpreadAngle = Vector2.new(50, 50),
+			Acceleration = Vector3.new(0, 2, 0),
+			Rate = 4.5,
+		})
+		-- Its skirt: flat dust rolling along the ground under it.
+		local skirt = smoke(low, {
+			LockedToPart = true,
+			Color = dustColor,
+			Size = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 6, 1),
+				NumberSequenceKeypoint.new(1, 18, 3),
+			}),
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(0.1, 0.25),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+			Lifetime = NumberRange.new(1.2, 2),
+			Speed = NumberRange.new(2, 6),
+			SpreadAngle = Vector2.new(30, 10),
+			Rate = 5,
+		})
+		-- Its wake: thin smoke left behind, drifting up and away.
+		local wake = smoke(high, {
+			Color = smokeColor,
+			Size = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 12, 3),
+				NumberSequenceKeypoint.new(1, 30, 5),
+			}),
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(0.15, 0.45),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+			Lifetime = NumberRange.new(3, 4.5),
+			Speed = NumberRange.new(0, 2),
+			Drag = 1,
+			Acceleration = Vector3.new(0, 2.5, 0),
+			Rate = 2.5,
+		})
+		-- Streaks of wind blown out ahead of it while it is fast.
+		local wind = Instance.new("ParticleEmitter")
+		wind.Enabled = false
+		wind.LockedToPart = true
+		wind.Texture = WAVE_STREAK
+		wind.Orientation = Enum.ParticleOrientation.VelocityParallel
+		wind.Color = ColorSequence.new(Color3.fromRGB(230, 236, 246))
+		wind.LightEmission = 0.3
+		wind.LightInfluence = 0.4
+		wind.Size = NumberSequence.new(1.4, 0.4)
+		wind.Squash = NumberSequence.new(1.5)
+		wind.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.2, 0.45),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		wind.Lifetime = NumberRange.new(0.5, 0.9)
+		wind.Speed = NumberRange.new(18, 30)
+		wind.SpreadAngle = Vector2.new(4, 25)
+		wind.Rate = 5
+		wind.Parent = high
+		body:Emit(3)
+		for _, e in { body, skirt, wind } do
+			e.Enabled = true
+		end
+		table.insert(rays, { low = low, high = high, way = way, fast = { wind, skirt }, wake = wake })
+		Debris:AddItem(low, WAVE_TIME + 1)
+		Debris:AddItem(high, WAVE_TIME + 3.5)
+		task.delay(WAVE_TIME * WAVE_FADE, function()
+			body.Enabled = false
+			wake.Enabled = false
+		end)
+	end
+	local camera = Workspace.CurrentCamera
+	local mine = if camera
+		then Vector3.new(camera.CFrame.Position.X - at.X, 0, camera.CFrame.Position.Z - at.Z).Magnitude
+		else math.huge
+	-- The gust starts so that it is loudest as the wave passes.
+	if mine < WAVE_REACH then
+		local share = math.clamp((mine - WAVE_FROM) / (WAVE_REACH - WAVE_FROM), 0, 1)
+		local arrive = WAVE_TIME * (1 - (1 - share) ^ (1 / WAVE_EASE))
+		local lead = Assets.LandGustPeak
+		task.delay(math.max(0, arrive - lead), function()
+			everywhere(Assets.LandGust, 2.2, math.max(0, lead - arrive), 4)
+		end)
+	end
+	local sand = s.floor and s.floor.whole[1]
+	local sandColor = if sand then sand.Color else color
+	local felt, calm, clear = false, false, false
+	local thrown = 0
+	local started = os.clock()
+	local connection: RBXScriptConnection? = nil
+	connection = RunService.Heartbeat:Connect(function()
+		local t = math.min((os.clock() - started) / WAVE_TIME, 1)
+		local radius = WAVE_FROM + (WAVE_REACH - WAVE_FROM) * (1 - (1 - t) ^ WAVE_EASE)
+		local speed = (WAVE_REACH - WAVE_FROM) * WAVE_EASE * (1 - t) ^ (WAVE_EASE - 1) / WAVE_TIME
+		if not clear and radius >= WAVE_CLEAR and t < WAVE_FADE then
+			clear = true
+			for _, ray in rays do
+				ray.wake.Enabled = true
+			end
+		end
+		for _, ray in rays do
+			local spot = at + ray.way * radius
+			ray.low.WorldPosition = spot + Vector3.new(0, 1, 0)
+			ray.high.WorldPosition = spot + Vector3.new(0, WAVE_HIGH, 0)
+		end
+		-- Pebbles and clods flung up at its front, most while it is fierce and close to it.
+		while t < WAVE_CALM and thrown < WAVE_PEBBLES * (t / WAVE_CALM) ^ 0.6 do
+			thrown += 1
+			local angle = rng:NextNumber(0, math.pi * 2)
+			local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
+			local size = Vector3.new(rng:NextNumber(0.8, 2), rng:NextNumber(0.5, 1.3), rng:NextNumber(0.8, 2))
+				* (if rng:NextNumber() < 0.2 then 1.8 else 1)
+			local earth = rng:NextNumber() < 0.75
+			local pebble = part(s.holder, {
+				Material = if earth then Enum.Material.Slate else Enum.Material.Sand,
+				Color = if earth then EARTH:Lerp(DEEP, rng:NextNumber(0, 0.5)) else sandColor,
+				Size = size,
+				CFrame = CFrame.new(at + out * radius + Vector3.new(0, 0.6, 0))
+					* CFrame.Angles(rng:NextNumber(0, 6), rng:NextNumber(0, 6), rng:NextNumber(0, 6)),
+			}, if rng:NextNumber() < 0.5 then "WedgePart" else nil)
+			table.insert(s.flying, {
+				part = pebble,
+				velocity = out * speed * rng:NextNumber(0.6, 1.1) + Vector3.new(0, rng:NextNumber(45, 85), 0),
+				spin = Vector3.new(rng:NextNumber(-12, 12), rng:NextNumber(-12, 12), rng:NextNumber(-12, 12)),
+				resting = false,
+				half = size.Y / 2,
+			})
+			local lie = rng:NextNumber(3.5, 5)
+			TweenService
+				:Create(pebble, TweenInfo.new(1, Enum.EasingStyle.Linear, Enum.EasingDirection.In, 0, false, lie), {
+					Transparency = 1,
+				})
+				:Play()
+			Debris:AddItem(pebble, lie + 1.1)
+		end
+		-- Slowed down it only spreads out and fades.
+		if not calm and t >= WAVE_CALM then
+			calm = true
+			for _, ray in rays do
+				for _, e in ray.fast do
+					e.Enabled = false
+				end
+			end
+		end
+		if not felt and radius >= mine then
+			felt = true
+			HeroCamera.shake(1.1, 0.8)
+		end
+		if t >= 1 and connection then
+			connection:Disconnect()
+		end
+	end)
 end
 
 -- A flat ring of sand sweeping out from `at` to `radius` studs.
@@ -1126,13 +1362,32 @@ local function land(s: Show)
 		table.insert(s.segments, seg)
 	end
 	showCracks(s.segments, 1, 0)
+	sound(Assets.LandBoom, at, 3)
 	sound(Assets.DeepThud, at, 2)
 	sound(Assets.RockBreak, at, 1.4)
-	sound(Assets.FightBoom, at, 1)
-	if s.loud then
-		everywhere(Assets.DeepThud, 2 * ALL_VOLUME)
+	sound(Assets.FightBoom, at, 1.4)
+	-- Its bang, flash and wave of smoke only as it first comes, to keep them special (owner, 2026-12-03): one let loose
+	-- by its key lands plainly.
+	if not s.loud then
+		shake(at, 2, 0.8)
+		return
 	end
-	shake(at, 2.6, 0.7, s.loud)
+	smokeWave(s, at, color)
+	everywhere(Assets.LandBlast, 1.8)
+	everywhere(Assets.LandBoom, 2.4 * ALL_VOLUME)
+	everywhere(Assets.DeepThud, 2 * ALL_VOLUME)
+	local glow = Instance.new("Attachment")
+	glow.WorldPosition = at + Vector3.new(0, 6, 0)
+	glow.Parent = Workspace.Terrain
+	local flash = Instance.new("PointLight")
+	flash.Color = Color3.fromRGB(255, 226, 180)
+	flash.Brightness = 8
+	flash.Range = 60
+	flash.Shadows = false
+	flash.Parent = glow
+	TweenService:Create(flash, TweenInfo.new(0.8), { Brightness = 0, Range = 10 }):Play()
+	Debris:AddItem(glow, 1)
+	shake(at, 3.6, 1, true)
 end
 
 local function roar(s: Show)
@@ -1144,6 +1399,22 @@ local function roar(s: Show)
 	end
 	shake(at, 0.9, 1.4, s.loud)
 	dustRing(s.holder, at, 4, 16, 30, EARTH)
+end
+
+-- Its growl now and then (BeastService, "Growl"), from its head: one of its growls, never the same twice in a row,
+-- picked by the growl's time so every client hears the same, a touch higher or lower each time.
+local function growl(s: Show, at: number)
+	local count = #Assets.BeastGrowls
+	local pick = 1 + math.floor(at * 10) % count
+	if pick == s.growled and count > 1 then
+		pick = pick % count + 1
+	end
+	s.growled = pick
+	local one = Assets.BeastGrowls[pick]
+	local head = s.centre + s.look * SETTINGS.Bite.Reach * 0.5 + Vector3.new(0, s.height * 0.6, 0)
+	local cry = sound(one[1], head, GROWL_VOLUME * one[4], one[2], one[3])
+	cry.PlaybackSpeed = 0.95 + (math.floor(at * 100) % 6) / 100
+	s.growlAt, s.growlFor = at, one[3] / cry.PlaybackSpeed
 end
 
 -- The sand closes over the hole: its clods sink, the floor is whole again.
@@ -1288,6 +1559,13 @@ local function step(s: Show, dt: number)
 		s.bitten = bite
 		clipAt(s, "Attack", bite, true)
 	end
+	local cry = beast:GetAttribute("Growl")
+	if not s.dead and type(cry) == "number" and cry ~= s.lastGrowl then
+		s.lastGrowl = cry
+		if now - cry < 1 then
+			growl(s, cry)
+		end
+	end
 	local playing = if s.clip then s.clips[s.clip] else nil
 	if s.roared and not s.dead and not (playing and not playing.loop and now - s.clipAt < playing.length) then
 		clipAt(s, if beast:GetAttribute("Moving") then "Walk" else "Idle", now)
@@ -1296,6 +1574,17 @@ local function step(s: Show, dt: number)
 	local pose = if clip then sample(clip, now - s.clipAt) else POSES[s.rig].landing(q)
 	if s.clip and s.from and now - s.fromAt < BLEND then
 		pose = blend(s.from, pose, smooth((now - s.fromAt) / BLEND))
+	end
+	local growling = if s.growlAt then now - s.growlAt else math.huge
+	if growling < s.growlFor and s.clips.Roar and (s.clip == "Walk" or s.clip == "Idle") then
+		local roaring = sample(s.clips.Roar, growling / s.growlFor * s.clips.Roar.length)
+		local weight = smooth(growling / GROWL_EASE[1]) * smooth((s.growlFor - growling) / GROWL_EASE[2])
+		for name, share in GROWL_POSE do
+			local cf = roaring[name]
+			if cf then
+				pose[name] = (pose[name] or CFrame.identity):Lerp(cf, weight * share)
+			end
+		end
 	end
 	apply(s, pose)
 
@@ -1472,6 +1761,10 @@ local function begin(beast: Model)
 		flightFor = beast:GetAttribute("Flight") or SETTINGS.Flight,
 		rammed = beast:GetAttribute("Ram"),
 		bitten = beast:GetAttribute("Bite"),
+		lastGrowl = beast:GetAttribute("Growl"),
+		growled = nil,
+		growlAt = nil,
+		growlFor = 0,
 		dead = false,
 		diedAt = 0,
 		sank = false,
@@ -1592,12 +1885,27 @@ local function begin(beast: Model)
 	s.segments = buildCracks(holder, centre, top, true, 1)
 	buildPit(s)
 	if Workspace:GetServerTimeNow() < burstAt then
-		local grow = TweenInfo.new(s.rumbleFor, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-		s.rumble = sound(Assets.BeastRumble, centre, 0, 0, s.rumbleFor + 2.5)
-		TweenService:Create(s.rumble :: Sound, grow, { Volume = 2.5 }):Play()
+		-- Its landing's sounds and its growls loaded while the ground trembles, so its bang comes on the moment.
+		task.spawn(function()
+			local ids = { Assets.BeastBurst, Assets.LandBoom, Assets.LandBlast, Assets.LandGust }
+			for _, one in Assets.BeastGrowls do
+				table.insert(ids, one[1])
+			end
+			local ahead = {}
+			for _, id in ids do
+				local one = Instance.new("Sound")
+				one.SoundId = id
+				table.insert(ahead, one)
+			end
+			ContentProvider:PreloadAsync(ahead)
+		end)
+		-- Heard from its first moment (owner, 2026-12-03: under the storm coming in it was lost), then growing.
+		local grow = TweenInfo.new(s.rumbleFor, Enum.EasingStyle.Sine, Enum.EasingDirection.In)
+		s.rumble = sound(Assets.BeastRumble, centre, RUMBLE_VOLUME[1], 0, s.rumbleFor + 2.5)
+		TweenService:Create(s.rumble :: Sound, grow, { Volume = RUMBLE_VOLUME[2] }):Play()
 		if s.loud then
-			s.rumbleAll = everywhere(Assets.BeastRumble, 0, 0, s.rumbleFor + 2.5)
-			TweenService:Create(s.rumbleAll :: Sound, grow, { Volume = 2.5 * ALL_VOLUME }):Play()
+			s.rumbleAll = everywhere(Assets.BeastRumble, RUMBLE_VOLUME[1] * ALL_VOLUME, 0, s.rumbleFor + 2.5)
+			TweenService:Create(s.rumbleAll :: Sound, grow, { Volume = RUMBLE_VOLUME[2] * ALL_VOLUME }):Play()
 		end
 	end
 	model:PivotTo(CFrame.new(centre - Vector3.new(0, DEPTH, 0)))

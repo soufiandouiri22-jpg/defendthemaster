@@ -1,5 +1,5 @@
--- The lobby's one-time hints: one at a time on the Play page, a parchment bubble with a bobbing gold arrow pointing at
--- what it is about. Before the player's first match only the two he needs to start (the Heroes tab and PLAY), so he
+-- The lobby's one-time hints: one at a time on the Play page (the pass's levels for sale on the Pass page), a parchment
+-- bubble with a bobbing gold arrow pointing at what it is about. Before the player's first match only the two he needs to start (the Heroes tab and PLAY), so he
 -- is in a match at once; after it (Config.FirstMatch) the rest, when what he won there gives them meaning (the EMOTE
 -- button, with the G key that opens the wheel in a match; the Shop, the Pass and the Ranked tabs; owner, 2026-11-16).
 -- GOT IT marks it seen in the profile (MenuService's HintSeen, data.SeenHints) and the bubble glides on to the next,
@@ -47,6 +47,9 @@ local KEY = 54
 
 type Hint = {
 	id: string,
+	-- The menu's page it shows on (Play when not given). One on another page shows before his first match and after
+	-- it: only he opens that page, so it never keeps him from his first match.
+	page: string?,
 	-- Shown before his first match, not after it (all others only after it).
 	first: boolean?,
 	title: string,
@@ -146,6 +149,18 @@ local HINTS: { Hint } = {
 			return find(menu, { "Top", "Tabs" })
 		end,
 	},
+	{
+		-- The pass's levels for sale (PassPage): at the number of the next level, while it is on screen.
+		id = "PassSkip",
+		page = "Pass",
+		title = "SKIP AHEAD",
+		text = function()
+			return "Tap a level you haven't reached to get there right away, rewards and all."
+		end,
+		target = function(menu)
+			return find(menu, { "Pages", "Pass", "Track", "Next", "Head" })
+		end,
+	},
 }
 
 -- The top and bottom of `object` on the screen counted from `origin`, its border (UIStroke) round it included.
@@ -167,15 +182,20 @@ local function rows(object: GuiObject, origin: Vector2): (number, number)
 	return top, top + object.AbsoluteSize.Y + 2 * grow
 end
 
--- The first hint not seen yet of those for before his first match or of those for after it.
-local function nextHint(data: Profile.Data?, seen: { [string]: boolean }): Hint?
+-- The first hint not seen yet of those for before his first match or of those for after it (or for both), on
+-- `menu`'s page showing.
+local function nextHint(data: Profile.Data?, seen: { [string]: boolean }, menu: ScreenGui): Hint?
 	if not data then
 		return nil
 	end
 	local first = Profile.newGames(data) == 0
 	for _, hint in HINTS do
-		if (hint.first == true) == first and not data.SeenHints[hint.id] and not seen[hint.id] then
-			return hint
+		local when = hint.page ~= nil or (hint.first == true) == first
+		if when and not data.SeenHints[hint.id] and not seen[hint.id] then
+			local page = find(menu, { "Pages", hint.page or "Play" })
+			if page and page.Visible then
+				return hint
+			end
 		end
 	end
 	return nil
@@ -244,7 +264,7 @@ function Hints.start(menu: ScreenGui)
 		end
 		seen[hint.id] = true
 		task.spawn(ProfileClient.ask, "HintSeen", hint.id)
-		if nextHint(ProfileClient.get(), seen) then
+		if nextHint(ProfileClient.get(), seen, menu) then
 			readyAt = 0
 		else
 			shown = nil
@@ -266,10 +286,9 @@ function Hints.start(menu: ScreenGui)
 			at = nil
 		end
 		local top = menu:FindFirstChild("Top") :: GuiObject?
-		local play = find(menu, { "Pages", "Play" })
 		-- Not under the loading screen, which waits for every picture shown under it.
-		local onPlay = Loading.isGone() and menu.Enabled and top ~= nil and top.Visible and play ~= nil and play.Visible
-		local hint = if onPlay then nextHint(ProfileClient.get(), seen) else nil
+		local ready = Loading.isGone() and menu.Enabled and top ~= nil and top.Visible
+		local hint = if ready then nextHint(ProfileClient.get(), seen, menu) else nil
 		local target = hint and hint.target(menu)
 		if not hint or not target or not target.Visible or target.AbsoluteSize.X <= 0 then
 			bubble.Position = OFF

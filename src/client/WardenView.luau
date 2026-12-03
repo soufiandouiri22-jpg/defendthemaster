@@ -151,7 +151,9 @@ local function wake(warden: string, dt: number)
 	if not statue then
 		return
 	end
-	local want = if burning[warden] then FLARE else nearness(warden, statue)
+	-- Dark in Studio's attack videos (TestGround's "TestReel"; owner, 2026-12-01).
+	local reel = RunService:IsStudio() and Workspace:GetAttribute("TestReel") ~= nil
+	local want = if reel then 0 elseif burning[warden] then FLARE else nearness(warden, statue)
 	local was = shine[warden]
 	local now = if was then was + (want - was) * math.min(dt * EASE, 1) else want
 	if math.abs(now - want) < 0.005 then

@@ -137,12 +137,14 @@ local function testEmotes(data: Profile.Data)
 end
 
 -- In Studio with the Workspace attribute TestPassLevel (a level), every player's pass stands at that level with
--- nothing claimed, to try claiming its rewards.
+-- nothing claimed and its premium track not bought, to try claiming and buying.
 local function testPass(data: Profile.Data)
 	local level = Workspace:GetAttribute("TestPassLevel")
 	if RunService:IsStudio() and typeof(level) == "number" then
 		data.Pass.Xp = (math.clamp(level, 1, Config.Pass.Levels) - 1) * Config.Pass.XpPerLevel
 		data.Pass.Claimed = {}
+		data.Pass.Premium = false
+		data.Pass.PremiumClaimed = {}
 	end
 end
 

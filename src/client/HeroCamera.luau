@@ -56,6 +56,14 @@ local scoping = 0
 local hidden = false
 -- Whether the hero turns to the point under the crosshair now rather than along the camera's look (HeroCamera.faceAimWhile).
 local facingAim: (() -> boolean)? = nil
+-- How far down the camera looks for Studio's attack videos; the same for every hero's videos.
+local REEL_PITCH = -40
+-- There it rises with him as he goes more than REEL_HOP studs up (owner, 2026-12-02: Kraeven's dive spun above the
+-- picture), over about REEL_RISE seconds, so a high leap stays in the picture and a hop leaves it still.
+local REEL_HOP, REEL_RISE = 3, 0.08
+-- About how far his head stands over his root part.
+local REEL_HEAD = 1.5
+local reelLift = 0
 
 local camRay = RaycastParams.new()
 camRay.FilterType = Enum.RaycastFilterType.Exclude
@@ -268,7 +276,29 @@ local function update(dt: number)
 	if followed then
 		around = watchFrom:Lerp(followed.Position, following * following * (3 - 2 * following))
 	end
+	-- Studio's attack videos (server TestGround's "TestReel"): straight behind the hero, as far out as the wheel goes,
+	-- held still round one spot before the minions ("TestReelView"), looking his way ("TestReelYaw"), so every take
+	-- is framed alike.
+	local reelView, reelYaw = Workspace:GetAttribute("TestReelView"), Workspace:GetAttribute("TestReelYaw")
+	local reel = RunService:IsStudio()
+		and Workspace:GetAttribute("TestReel") ~= nil
+		and typeof(reelView) == "Vector3"
+		and type(reelYaw) == "number"
+	if reel then
+		local view = reelView :: Vector3
+		-- A leap whose clip lifts him off his root part (Mortael's) rises with his head.
+		local head = (character :: Model):FindFirstChild("Head") :: BasePart?
+		local up = math.max(root.Position.Y, if head then head.Position.Y - REEL_HEAD else -math.huge)
+		local goal = math.max(0, up - view.Y - REEL_HOP)
+		reelLift += (goal - reelLift) * (1 - math.exp(-dt / REEL_RISE))
+		around = view + Vector3.new(0, reelLift, 0)
+		yaw, pitch, zoom = reelYaw :: number, REEL_PITCH, ZOOM_MAX
+	end
 	lastAround = around
+	-- There his scope looks from his eyes at the row's middle ("TestReelRow"), a stud under his root's height, where
+	-- the minions' bodies are (owner, 2026-12-02: Corvin's ultimate is to be seen through it).
+	local reelRow = Workspace:GetAttribute("TestReelRow")
+	local reelLook = if reel and typeof(reelRow) == "Vector3" then reelRow - Vector3.new(0, 1, 0) else nil
 	local inScope = if scopeFov and humanoid.Health > 0 then 1 else 0
 	local was = scoping
 	scoping = if inScope > scoping
@@ -293,7 +323,9 @@ local function update(dt: number)
 	local swayYaw = ease * SWAY * math.sin(clock * 1.3)
 	local swayPitch = ease * SWAY * math.sin(clock * 1.9 + 1)
 	local rotation = CFrame.Angles(0, math.rad(yaw + swayYaw), 0) * CFrame.Angles(math.rad(pitch + swayPitch), 0, 0)
-	local focus = around + rotation:VectorToWorldSpace(Vector3.new(SHOULDER.X, 0, 0)) + Vector3.new(0, SHOULDER.Y, 0)
+	local focus = around
+		+ rotation:VectorToWorldSpace(Vector3.new(if reel then 0 else SHOULDER.X, 0, 0))
+		+ Vector3.new(0, SHOULDER.Y, 0)
 	local back = rotation.LookVector * -zoom
 	local exclude = HeroKit.leapIgnore()
 	if followed then
@@ -311,6 +343,12 @@ local function update(dt: number)
 	end
 	local shoulder = CFrame.new(focus + rotation.LookVector * -distance + shake) * rotation
 	local eyes = CFrame.new(around + Vector3.new(0, EYE, 0) + shake) * rotation
+	if reelLook then
+		local from = root.Position + Vector3.new(0, EYE, 0)
+		eyes = CFrame.lookAt(from + shake, reelLook)
+			* CFrame.Angles(math.rad(swayPitch), 0, 0)
+			* CFrame.Angles(0, math.rad(swayYaw), 0)
+	end
 	camera.CFrame = if ease > 0 then shoulder:Lerp(eyes, ease) else shoulder
 	camera.Focus = CFrame.new(focus)
 
@@ -346,6 +384,10 @@ local function update(dt: number)
 		if at then
 			aimInstance, aimPoint = beast, at
 		end
+	end
+	local reelAim = Workspace:GetAttribute("TestReelAim")
+	if reel and typeof(reelAim) == "Vector3" and not scoped then
+		aimInstance, aimPoint = nil, reelAim
 	end
 end
 

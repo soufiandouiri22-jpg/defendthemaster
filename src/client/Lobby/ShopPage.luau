@@ -11,6 +11,7 @@ local Workspace = game:GetService("Workspace")
 
 local Assets = require(ReplicatedStorage.Shared.Assets)
 local Config = require(ReplicatedStorage.Shared.Config)
+local HeroPreview = require(script.Parent.Parent.HeroPreview)
 local HeroShop = require(ReplicatedStorage.Shared.HeroShop)
 local Profile = require(ReplicatedStorage.Shared.Profile)
 local ProfileClient = require(script.Parent.Parent.ProfileClient)
@@ -128,6 +129,14 @@ local function lift(root: GuiObject, by: number)
 	end
 end
 
+-- A hero's card: the hover cue as a gem pack's (Widgets.feel) and his attacks' card (HeroPreview) under the mouse.
+local function heroHover(card: GuiObject, hero: string)
+	card.MouseEnter:Connect(function()
+		UiSound.play("Hover", 0.6)
+	end)
+	HeroPreview.attach(card, hero)
+end
+
 function ShopPage.build(page: Frame, api: any)
 	local middle = Widgets.middle(page, 820)
 	-- Featured.
@@ -200,6 +209,7 @@ function ShopPage.build(page: Frame, api: any)
 		end
 		local settings = Config.Heroes[hero]
 		local picture = Widgets.portrait(featuredHolder, hero, UDim2.fromScale(1, 1))
+		heroHover(picture, hero)
 		UiStyle.corner(picture, 10)
 		UiStyle.stroke(picture, C.Edge, 3)
 		shade(picture, 0.5, 0.75)
@@ -230,6 +240,7 @@ function ShopPage.build(page: Frame, api: any)
 		end
 		local settings = Config.Heroes[hero]
 		local frame = UiStyle.frame(card, UDim2.fromScale(1, 1))
+		heroHover(frame, hero)
 		UiStyle.corner(frame, 12)
 		UiStyle.gradient(frame, C.Gold, C.GoldDark)
 		UiStyle.stroke(frame, C.Edge, 2.5)

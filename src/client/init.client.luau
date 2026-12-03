@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local ReplicatedFirst = game:GetService("ReplicatedFirst")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
 local Workspace = game:GetService("Workspace")
 
 local Loading = require(ReplicatedFirst:WaitForChild("Loading"))
@@ -96,6 +97,7 @@ local Scoreboard = require(script.Scoreboard)
 local Shop = require(script.Shop)
 local Showroom = require(script.Showroom)
 local Side = require(script.Side)
+local StormView = require(script.StormView)
 local Tips = require(script.Tips)
 local Vanish = require(script.Vanish)
 local VersusView = require(script.VersusView)
@@ -109,6 +111,7 @@ MinionView.start()
 task.spawn(MasterView.start)
 task.spawn(WardenView.start)
 BeastView.start()
+StormView.start()
 HitFeedback.start()
 LightningEffects.start()
 HeroAnimator.start()
@@ -177,10 +180,64 @@ task.spawn(function()
 	Loading.preload(everything(), 12)
 	Loading.ready()
 	-- Studio's test ground holds its minions back until the loading screen is gone (server TestGround).
-	local loaded = ReplicatedStorage:WaitForChild("Net"):FindFirstChild("TestGroundLoaded")
+	local testing = RunService:IsStudio() and Workspace:GetAttribute("TestGround") == true
+	local net = ReplicatedStorage:WaitForChild("Net")
+	local loaded = if testing then net:WaitForChild("TestGroundLoaded", 10) else nil
 	if loaded then
 		Loading.waitGone()
 		loaded:FireServer()
 	end
 end)
+if RunService:IsStudio() and Workspace:GetAttribute("TestGround") == true then
+	-- The attack videos (server TestGround's "TestReel"): each take sets the hero back where it starts, here, as his
+	-- own client moves him; so does a new hero, who comes on the pad.
+	local function setBack()
+		local at = Workspace:GetAttribute("TestReelAt")
+		local character = Players.LocalPlayer.Character
+		local root = character and character:WaitForChild("HumanoidRootPart", 5) :: BasePart?
+		if typeof(at) == "Vector3" and character and root then
+			character:PivotTo(CFrame.new(at))
+			root.AssemblyLinearVelocity = Vector3.zero
+		end
+	end
+	Workspace:GetAttributeChangedSignal("TestReelTake"):Connect(setBack)
+	Players.LocalPlayer.CharacterAdded:Connect(function()
+		task.wait(0.5)
+		setBack()
+	end)
+	-- Nothing but the hero, his effects and the minions in the picture: no screens, tips, pads or prompts. Only a
+	-- sniper's scope stays, as his R is looking through it (owner, 2026-12-02).
+	RunService.RenderStepped:Connect(function()
+		if Workspace:GetAttribute("TestReel") == nil then
+			return
+		end
+		pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.All, false)
+		for _, gui in Players.LocalPlayer.PlayerGui:GetChildren() do
+			if gui:IsA("ScreenGui") and gui.Name ~= "Scope" then
+				gui.Enabled = false
+			end
+		end
+		-- The client's own are taken out, not emptied: their owners keep filling them (BoostView's glow), and a
+		-- destroyed part can't go back. The server's Armories the shop waits for, so that one is emptied.
+		for _, name in { "BoostEffects", "TipsPath", "PadEffects", "HazardEffects" } do
+			local folder = Workspace:FindFirstChild(name)
+			if folder then
+				folder.Parent = nil
+			end
+		end
+		local armories = Workspace:FindFirstChild("Armories")
+		if armories then
+			armories:ClearAllChildren()
+		end
+	end)
+	local function quiet(d: Instance)
+		if d:IsA("ProximityPrompt") and Workspace:GetAttribute("TestReel") ~= nil then
+			d.Enabled = false
+		end
+	end
+	Workspace.DescendantAdded:Connect(quiet)
+	for _, d in Workspace:GetDescendants() do
+		quiet(d)
+	end
+end
 print("[DefendTheMaster] client started")

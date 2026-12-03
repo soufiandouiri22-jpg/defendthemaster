@@ -148,30 +148,36 @@ local function seasonRewards(page: Frame): (data: Profile.Data) -> ()
 		"SEASON REWARDS",
 		34
 	)
-	local list = UiStyle.frame(body, UDim2.new(1, -28, 1, -20), UDim2.fromOffset(14, 6))
+	-- Centred between the title's line and the panel's bottom edge (owner, 2026-11-30).
+	local list = UiStyle.frame(body, UDim2.new(1, -28, 1, 0), UDim2.fromOffset(14, 0))
 	list.BackgroundTransparency = 1
-	Widgets.list(list, "Vertical", 14)
+	Widgets.list(list, "Vertical", 8).VerticalAlignment = Enum.VerticalAlignment.Center
 	local rows = {}
+	-- A line per tier, all ten above the note (owner, 2026-11-30: every tier pays).
 	for i, reward in SETTINGS.SeasonRewards do
-		local row = UiStyle.frame(list, UDim2.new(1, 0, 0, 150))
+		local row = UiStyle.frame(list, UDim2.new(1, 0, 0, 46))
 		row.LayoutOrder = i
-		UiStyle.corner(row, 10)
+		UiStyle.corner(row, 8)
 		UiStyle.gradient(row, Color3.fromRGB(250, 236, 200), Color3.fromRGB(226, 204, 158))
 		local edge = UiStyle.stroke(row, C.GoldDark, 2)
-		Widgets.badge(row, reward.Tier, 96, UDim2.new(0, 12, 0.5, 0), Vector2.new(0, 0.5))
-		local name = Widgets.label(row, string.upper(Ranks.name(reward.Tier)), 34, C.Ink, "Left")
-		name.Size = UDim2.new(1, -130, 0, 44)
-		name.Position = UDim2.fromOffset(120, 26)
-		local gems = UiStyle.frame(row, UDim2.new(1, -130, 0, 44), UDim2.fromOffset(120, 80))
+		Widgets.badge(row, reward.Tier, 44, UDim2.new(0, 8, 0.5, 0), Vector2.new(0, 0.5))
+		local name = Widgets.label(row, string.upper(Ranks.name(reward.Tier)), 26, C.Ink, "Left")
+		name.Size = UDim2.new(1, -200, 1, 0)
+		name.Position = UDim2.fromOffset(62, 0)
+		local gems = UiStyle.frame(row, UDim2.new(0, 140, 1, 0), UDim2.new(1, -12, 0, 0), Vector2.new(1, 0))
 		gems.BackgroundTransparency = 1
-		local price = Widgets.price(gems, reward.Gems, 34)
+		local price = Widgets.price(gems, reward.Gems, 26)
 		local layout = price:FindFirstChildOfClass("UIListLayout") :: UIListLayout
-		layout.HorizontalAlignment = Enum.HorizontalAlignment.Left
+		layout.HorizontalAlignment = Enum.HorizontalAlignment.Right
 		rows[i] = { edge = edge, tier = reward.Tier }
 	end
-	local note = Widgets.label(list, "THE BEST TIER YOU REACH THIS SEASON PAYS OUT AT ITS END.", 22, W.Muted)
-	note.Size = UDim2.new(1, 0, 0, 60)
+	local note = Widgets.label(list, "THE BEST TIER YOU REACH THIS SEASON PAYS OUT AT ITS END.", 20, W.Muted)
+	note.Size = UDim2.fromScale(1, 0)
+	note.AutomaticSize = Enum.AutomaticSize.Y
 	note.TextWrapped = true
+	local gap = Instance.new("UIPadding")
+	gap.PaddingTop = UDim.new(0, 4)
+	gap.Parent = note
 	note.LayoutOrder = 100
 	return function(data: Profile.Data)
 		local best = 0

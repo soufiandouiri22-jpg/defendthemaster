@@ -22,7 +22,7 @@ export type Settings = {
 export type Data = {
 	Coins: number,
 	Gems: number,
-	-- The gem packs' purchases already paid out (GemService), by PurchaseId, with when: Roblox can ask again.
+	-- The Robux purchases already paid out (GemService), by PurchaseId, with when: Roblox can ask again.
 	Purchases: { [string]: number },
 	Xp: number,
 	Heroes: { [string]: boolean },
@@ -45,8 +45,16 @@ export type Data = {
 	LastHero: string,
 	Rank: any,
 	Mastery: { [string]: any },
-	-- The pass he plays (Shared.Pass's number, 0 the test pass before the launch) and his progress in it.
-	Pass: { Number: number, Xp: number, Claimed: { [string]: boolean }, BoostUntil: number },
+	-- The pass he plays (Shared.Pass's number, 0 the test pass before the launch), his progress in it, whether he
+	-- bought its premium track and the rewards he claimed on each track.
+	Pass: {
+		Number: number,
+		Xp: number,
+		Claimed: { [string]: boolean },
+		BoostUntil: number,
+		Premium: boolean,
+		PremiumClaimed: { [string]: boolean },
+	},
 	Stats: { Games: number, Wins: number, Kills: number, Deaths: number, Assists: number, Mvps: number },
 	Settings: Settings,
 }
@@ -81,7 +89,7 @@ function Profile.template(): Data
 			Ceiling = -1,
 		},
 		Mastery = {},
-		Pass = { Number = 0, Xp = 0, Claimed = {}, BoostUntil = 0 },
+		Pass = { Number = 0, Xp = 0, Claimed = {}, BoostUntil = 0, Premium = false, PremiumClaimed = {} },
 		Stats = { Games = 0, Wins = 0, Kills = 0, Deaths = 0, Assists = 0, Mvps = 0 },
 		Settings = Profile.defaultSettings(),
 	}

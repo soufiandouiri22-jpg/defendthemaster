@@ -11,6 +11,7 @@ local TweenService = game:GetService("TweenService")
 
 local Assets = require(ReplicatedStorage.Shared.Assets)
 local Config = require(ReplicatedStorage.Shared.Config)
+local HeroPreview = require(script.Parent.Parent.HeroPreview)
 local Profile = require(ReplicatedStorage.Shared.Profile)
 local ProfileClient = require(script.Parent.Parent.ProfileClient)
 local UiSound = require(script.Parent.Parent.UiSound)
@@ -288,6 +289,7 @@ function Welcome.open(api: any)
 		cardRole.Size = UDim2.new(1, 0, 0, 26)
 		cardRole.Position = UDim2.fromOffset(0, 222)
 		Widgets.feel(b)
+		HeroPreview.attach(b, hero)
 		buttons[hero] = { button = b, edge = edge }
 		b.Activated:Connect(function()
 			if selected ~= hero and become.Active then

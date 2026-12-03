@@ -448,6 +448,38 @@ local function weaponFrom(character: Model, root: BasePart, from: string): Vecto
 	return tip or weaponPoint(character, root)
 end
 
+-- A Throw's `Summon` (FireEffects.summon): the fire he calls up round him in its motion, trailing from the part of
+-- his weapons named by its `Weapon` and gathering on that part's tip till its Release lets it go as his projectile,
+-- which leaves from there (his Projectile's `From`). Its times are seconds into the motion at speed 1, divided here by
+-- the kit's `Speed`, as FireEffects.summon counts in seconds from the cast.
+local function summonLater(character: Model, kit: any)
+	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not root or not humanoid then
+		return
+	end
+	local summon = table.clone(kit.Summon)
+	local speed = kit.Speed or 1
+	summon.From /= speed
+	summon.Circle /= speed
+	summon.Gather /= speed
+	local weapons = character:FindFirstChild("Weapons")
+	local blade = weapons and weapons:FindFirstChild(summon.Weapon, true)
+	FireEffects.summon(summon, HeroKit.releases(kit)[1], kit.OrbScale or 1, {
+		root = root,
+		blade = if blade and blade:IsA("BasePart") then blade else nil,
+		ground = function()
+			return root.Position - Vector3.new(0, heightOf(root, humanoid), 0)
+		end,
+		tip = function()
+			return weaponFrom(character, root, summon.Weapon)
+		end,
+		going = function()
+			return root.Parent ~= nil and HeroAnimator.playing(character) == kit.Motion
+		end,
+	})
+end
+
 -- `kit.Zap`'s lightning at each of the flurry's hits: from his weapon's point to the enemy that shock strikes
 -- (HeroKit.zapTarget among those the sweep reaches, as the server measures it), or straight ahead to its reach when
 -- it reaches no one; each with a crack from his weapon's point (UiSound's Zap).
@@ -1033,7 +1065,8 @@ local function cast(key: string)
 		Scope.enter(kit)
 		return
 	end
-	local length = HeroAnimator.play(character, kit.Motion, 1, nil, kit.InPlace)
+	local length =
+		HeroAnimator.play(character, kit.Motion, if kit.Kind == "Throw" then kit.Speed or 1 else 1, nil, kit.InPlace)
 	if kit.Kind == "Leap" then
 		busyUntil = now + (kit.Busy or kit.Land) + RECOVER
 		local to = HeroKit.leapLanding(root.Position, aim, kit.Range, heightOf(root, humanoid), HeroKit.leapIgnore())
@@ -1062,6 +1095,9 @@ local function cast(key: string)
 		local releases = HeroKit.releases(kit)
 		busyUntil = now + releases[#releases] + RECOVER
 		slow(humanoid, length, Config.Combat.AttackWalkSpeed)
+		if kit.Summon then
+			summonLater(character, kit)
+		end
 	elseif kit.Kind == "Ascend" then
 		busyUntil = now + kit.Land + RECOVER
 		leap = {
@@ -1400,7 +1436,7 @@ local function onMotion(character: Model, key: string, step: number, landing: Ve
 		end
 		return
 	else
-		HeroAnimator.play(character, kit.Motion, 1, nil, kit.InPlace)
+		HeroAnimator.play(character, kit.Motion, if kit.Kind == "Throw" then kit.Speed or 1 else 1, nil, kit.InPlace)
 		if kit.Kind == "Ascend" then
 			thenLater(character, kit)
 		end
@@ -1415,6 +1451,8 @@ local function onMotion(character: Model, key: string, step: number, landing: Ve
 		strikeLater(character, landing, kit)
 	elseif kit.Slam then
 		slamLater(character, kit)
+	elseif kit.Summon then
+		summonLater(character, kit)
 	end
 	if kit.Zap then
 		zapLater(character, kit)
@@ -1428,7 +1466,8 @@ local function onMotion(character: Model, key: string, step: number, landing: Ve
 end
 
 -- A hero's flying projectile (Config.Heroes[hero].Projectile): the pack's component, or a glowing `Orb` of magic
--- for a pack without one, with a trail behind it; a Shadowren's dagger spins end over end and glows with shadow, a
+-- for a pack without one, with a trail behind it, or with `Fire` a ball of fire (FireEffects.fireball); a
+-- Shadowren's dagger spins end over end and glows with shadow, a
 -- Rowan's arrow flies point first. An orb is `scale` times its usual size (an Ascend's great orb).
 -- A swirl image `fraction` of `gui` across, turning once every `turn` seconds (backwards when negative).
 local function swirlImage(gui: BillboardGui, image: string, fraction: number, turn: number, transparency: number)
@@ -1944,7 +1983,9 @@ end
 projectileModel = function(settings: any, scale: number, side: number?): BasePart
 	local look = settings.Projectile
 	local part: BasePart
-	if look.Orb then
+	if look.Fire then
+		part = FireEffects.fireball(scale)
+	elseif look.Orb then
 		part = Instance.new("Part")
 		part.Shape = Enum.PartType.Ball
 		part.Size = Vector3.one * look.Orb.Size * scale * (if look.Orb.Swirl then 0.55 else 1)

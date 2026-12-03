@@ -328,8 +328,7 @@ function Widgets.gems(parent: Instance, size: UDim2, position: UDim2, anchor: Ve
 	icon.Image = Assets.HudGem
 	icon.ScaleType = Enum.ScaleType.Fit
 	icon.Size = UDim2.fromOffset(h - 22, h - 22)
-	-- Level with the figures beside it: measured on the screen (owner, 2026-11-30).
-	icon.Position = UDim2.new(0, 14, 0.5, -3.3)
+	icon.Position = UDim2.new(0, 14, 0.5, 0)
 	icon.AnchorPoint = Vector2.new(0, 0.5)
 	icon.Parent = pill
 	local text = Widgets.label(pill, "0", math.floor(h * 0.56), C.Cream, "Left")

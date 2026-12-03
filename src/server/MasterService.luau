@@ -386,7 +386,9 @@ local function update(m: Master, dt: number, now: number)
 	then
 		return
 	end
-	local near = if MatchService.fighting() then foes(m.team, m.front, SETTINGS.Wake) else {}
+	-- The attack videos' hero stands in the Red Master's zone (TestGround's "TestReel"), and he stays seated.
+	local reel = RunService:IsStudio() and Workspace:GetAttribute("TestReel") ~= nil
+	local near = if MatchService.fighting() and not reel then foes(m.team, m.front, SETTINGS.Wake) else {}
 	local inZone = {}
 	for _, foe in near do
 		if HeroKit.flat(foe.position - m.front).Magnitude <= SETTINGS.Zone + foe.radius then

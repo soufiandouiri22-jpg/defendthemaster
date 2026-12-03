@@ -1,6 +1,7 @@
--- The season pass (Config.Pass, design 13): which pass runs and when it ends, its level from the pass XP, and the
--- reward of every level on the free and the premium track (its emotes its own, the rest the same in every pass). A player is level 1 from the start, so its first reward is
--- waiting for him. A new pass starts his progress over and gives him the free rewards he reached and left unclaimed.
+-- The season pass (Config.Pass, design 13): which pass runs and when it ends, its level from the pass XP, the reward
+-- of every level on the free and the premium track (its emotes its own, the rest the same in every pass), and what its
+-- Robux products buy. A player is level 1 from the start, so its first reward is waiting for him. A new pass starts his
+-- progress over and gives him the rewards he reached and left unclaimed, the premium ones if he bought its track.
 
 local Config = require(script.Parent.Config)
 
@@ -140,8 +141,9 @@ function Pass.grant(data: any, reward: Reward)
 	end
 end
 
--- Starts `data`'s pass over when another has begun since its last (its Number), first giving it the free rewards it
--- reached and left unclaimed; a running boost goes on. Whether it started over.
+-- Starts `data`'s pass over when another has begun since its last (its Number), first giving it the rewards it
+-- reached and left unclaimed, on the premium track too if it bought it; a running boost goes on. Whether it started
+-- over.
 function Pass.refresh(data: any, now: number?): boolean
 	local number = Pass.current(now)
 	local pass = data.Pass
@@ -150,12 +152,72 @@ function Pass.refresh(data: any, now: number?): boolean
 	end
 	local reached = Pass.level(pass.Xp)
 	for level = 1, reached do
-		if not pass.Claimed[tostring(level)] then
+		local key = tostring(level)
+		if not pass.Claimed[key] then
 			Pass.grant(data, Pass.free(level, pass.Number))
 		end
+		if pass.Premium and not pass.PremiumClaimed[key] then
+			Pass.grant(data, Pass.premium(level, pass.Number))
+		end
 	end
-	data.Pass = { Number = number, Xp = 0, Claimed = {}, BoostUntil = data.Pass.BoostUntil }
+	data.Pass = {
+		Number = number,
+		Xp = 0,
+		Claimed = {},
+		BoostUntil = data.Pass.BoostUntil,
+		Premium = false,
+		PremiumClaimed = {},
+	}
 	return true
+end
+
+-- The offer of `levels` levels for Robux (Config.Pass.Skips), if they are sold.
+function Pass.skip(levels: number): any
+	local product = SETTINGS.Skips[levels]
+	if not product then
+		return nil
+	end
+	return { Robux = levels * SETTINGS.SkipRobux, Product = product, Premium = false, Levels = levels }
+end
+
+-- The pass product (Config.Pass.Products, or levels of Skips) sold as Developer Product `product`, if one is.
+function Pass.product(product: number): any
+	for _, offer in SETTINGS.Products do
+		if offer.Product == product then
+			return offer
+		end
+	end
+	local levels = table.find(SETTINGS.Skips, product)
+	return if levels then Pass.skip(levels) else nil
+end
+
+-- How many levels `data` can still go up in its pass.
+function Pass.levelsLeft(data: any): number
+	return SETTINGS.Levels - (Pass.level(data.Pass.Xp))
+end
+
+-- Gives `data` what pass product `offer` buys in the pass running: its premium track and its levels, each level the
+-- whole of one with what he had into it kept, so their rewards wait to be claimed. What it can no longer give, a premium
+-- track he has already or levels past the last, pays its share of the price back in gems, a gem for a Robux. Returns
+-- those gems.
+function Pass.buy(data: any, offer: any): number
+	Pass.refresh(data)
+	local pass = data.Pass
+	local premiumPart = if offer.Premium then math.min(offer.Robux, SETTINGS.Products.Premium.Robux) else 0
+	local back = 0
+	if offer.Premium then
+		if pass.Premium then
+			back += premiumPart
+		end
+		pass.Premium = true
+	end
+	if offer.Levels > 0 then
+		local gained = math.min(offer.Levels, Pass.levelsLeft(data))
+		pass.Xp = math.min(pass.Xp + gained * SETTINGS.XpPerLevel, (SETTINGS.Levels - 1) * SETTINGS.XpPerLevel)
+		back += math.floor((offer.Robux - premiumPart) * (offer.Levels - gained) / offer.Levels)
+	end
+	data.Gems += back
+	return back
 end
 
 return Pass

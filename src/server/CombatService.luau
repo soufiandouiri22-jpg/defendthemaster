@@ -1034,7 +1034,7 @@ local function act(player: Instance, key: string, aim: Vector3): (boolean, Vecto
 		local releases = HeroKit.releases(kit)
 		state.busyUntil = now + releases[#releases] + RECOVER
 		motionEvent:FireAllClients(character, key, 0)
-		slow(state, length, Config.Combat.AttackWalkSpeed)
+		slow(state, length / (kit.Speed or 1), Config.Combat.AttackWalkSpeed)
 		for n, time in releases do
 			later(state, time, function()
 				local way = HeroKit.turned(kit, n, aimedNow())

@@ -35,7 +35,7 @@ return {
 	HudCrown = "rbxassetid://101598854323035",
 	HudCoin = "rbxassetid://127769238687652",
 	-- The menu's gem, as the coin is drawn (Tools/ui_textures.py gems).
-	HudGem = "rbxassetid://113823776490614",
+	HudGem = "rbxassetid://114265800914116",
 	-- Roblox's own Robux sign, in the client's content.
 	Robux = "rbxasset://textures/ui/common/robux.png",
 	-- Over a party's heroes in the lobby (Lobby.Showcase): the leader's gold crown and a ready member's tick
@@ -166,9 +166,45 @@ return {
 	BeastRumble = "rbxassetid://9113222895",
 	BeastBurst = "rbxassetid://9113218938",
 	BeastRoar = "rbxassetid://9113987603",
+	-- Its growls now and then, all its own voice (owner, 2026-12-03: other recordings did not go with its roar): the
+	-- calls in the same monster's second recording, "Creature Vocal Giant Crab Monster Roars 2". Each: the sound, from
+	-- where and for how many seconds in it, and how much louder than the others (the low one is quiet).
+	BeastGrowls = {
+		{ "rbxassetid://9113987614", 0.4, 2.3, 1 },
+		{ "rbxassetid://9113987614", 2.5, 3.5, 1.8 },
+		{ "rbxassetid://9113987614", 20.4, 3.2, 1 },
+	},
 	-- Its dying cry (owner, 2026-11-26): Pro Sound Effects' "Lion Roar Painful Bellows Cries Whines Gargle 1", played
 	-- lower (BeastView's DEATH_PITCH) so it sounds as big as the beast.
 	BeastDeath = "rbxassetid://9125628598",
+	-- The storm the beast brings (StormView, Music.storm; owner, 2026-12-03), from Roblox's licensed library
+	-- (Docs/Third_Party.md): its music, Universfield's "Dark Horror Soundscape" from Pixabay (the owner's pick, quiet
+	-- under the rain), looped over its full middle `StormMusicLoop` (the two ends overlapping; it swells in over its first
+	-- ten seconds and dies away over its last eight); Pro Sound Effects' steady heavy rain on grass
+	-- ("Rain Heavy Rainfall Grass Wooden Roof 2", a loop); its "Thunder Sharp Booming Strikes Rumbling 4" for a strike
+	-- close by and "Thunder And Rain 1" from `ThunderFarFrom` for a far one rolling.
+	-- The beast's landing (BeastView; owner, 2026-12-03: a real bang, then a gust of smoke over the whole arena), Pro
+	-- Sound Effects': "Earthquake Explosion 1" for the bang, "Wind Whoosh Sonic Boom Low End Impact 1" for its blast,
+	-- "Whoosh By Howling Wind Light Rumbling 12" for the gust as it passes, loudest `LandGustPeak` seconds in.
+	LandBoom = "rbxassetid://9114224354",
+	LandBlast = "rbxassetid://9120769331",
+	LandGust = "rbxassetid://9120698415",
+	LandGustPeak = 1.3,
+	StormMusic = "rbxassetid://92740479213659",
+	-- Quiet under it, soundreality's "Horror Rumble Winds" from Pixabay, its steady middle looped (Tools/storm_winds.py).
+	-- Over it all along, alesiadavina's "Paranormal Horror Sound Effect 1 Vol 003", a swell, loudest about four seconds
+	-- in, gone by seven; over that now and then jusatti890's "Scream Horror SFX", building to a scream about fourteen
+	-- seconds in, gone by twenty-two, played from its last run-up (`StormScreamFrom`, a quiet moment); both from
+	-- Pixabay, the owner's picks.
+	StormWinds = "rbxassetid://130450248033493",
+	StormSwell = "rbxassetid://138169260481843",
+	StormScream = "rbxassetid://101010327327196",
+	StormScreamFrom = 11,
+	StormMusicLoop = { 10, 61 },
+	Rain = "rbxassetid://9112853563",
+	ThunderNear = "rbxassetid://9120021794",
+	ThunderFar = "rbxassetid://9120015808",
+	ThunderFarFrom = 5.2,
 	-- Candidates for the sound of every hit (Config.Combat.HitSounds): the game's own dry crunches, wide,
 	-- deeper, and deeper with a sharp crack (Art/Sounds/Hit.wav, HitLow.wav and HitRaw.wav, made and uploaded by
 	-- Tools/hit_sound.py; the owner's picks, 2026-10-29).

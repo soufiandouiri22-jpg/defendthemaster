@@ -3,11 +3,13 @@
 -- Workspace.Beast, one invisible anchored part `Radius` studs round its coil's middle, whose attributes the clients
 -- show it by (BeastView): "Hole" (where the ground opens), "Land" (where its pivot lands), "Burst" (the server time
 -- the ground bursts, `Rumble` seconds after it came), "Centre" (its coil's middle on the ground), "Look" (the flat way
--- its head faces), "Moving" (while it slithers), "Bite" (the server time its last bite began), "Health" and "MaxHealth", and "Phase" ("Rumble"
--- until the burst, "Flying" until it lands, "Out" while it roars, "Fight", then "Dead" from the server time "DiedAt").
+-- its head faces), "Moving" (while it slithers), "Bite" (the server time its last bite began), "Growl" (the server
+-- time its last growl began), "Health" and "MaxHealth", and "Phase" ("Rumble" until the burst, "Flying" until it
+-- lands, "Out" while it roars, "Fight", then "Dead" from the server time "DiedAt").
 -- Its landing throws every hero and minion within `Slam` studs `Throw` studs away from it. Landed, it carries the
 -- "Combatant" tag, the "Beast" attribute and the team "Neutral", so every hero's attacks strike it (CombatService),
--- and fights there as League's Rift Herald; the minions leave it be (MinionService).
+-- and fights there as League's Rift Herald, going for the nearest hero near it by itself; the minions leave it be
+-- (MinionService).
 -- Slain, it leaves its key (Config.Beast.Key), whose state is on Workspace for the clients (KeyView): "SerpentKey"
 -- ("Dropped" or "Carried"), "SerpentKeySpot" (where it floats while dropped), "SerpentKeyFor" (the only team that may
 -- take it while dropped, none for anyone), "SerpentKeyTeam" (its carrier's team) and "SerpentKeyEnds" (the server time
@@ -39,11 +41,12 @@ local BeastService = {}
 
 local SETTINGS = Config.Beast
 local BITE = SETTINGS.Bite
+local GROWL = SETTINGS.Growl
 -- How far round the hole nothing built may stand, and how often a spot is tried. Where it lands nothing may stand
 -- within CLEAR_BODY studs of its body, from its tail to its head before it (the spots BODY_AT studs along its look
 -- from its coil's middle; owner, 2026-11-27: it came up half in the plateau).
 local CLEAR_HOLE, TRIES = SETTINGS.Hole + 4, 200
-local CLEAR_BODY, BODY_AT = 8, { -18, -8, 0, 8, 16, 26 }
+local CLEAR_BODY, BODY_AT = 10, { -23, -10, 0, 10, 21, 34 }
 -- How high and how long the landing throws.
 local THROW_HEIGHT, THROW_TIME = 6, 0.55
 -- The hit box's height.
@@ -143,6 +146,7 @@ type Beast = {
 	target: Model?,
 	calmSince: number,
 	nextBite: number,
+	nextGrowl: number,
 	-- Let loose by a key's carrier: for his team, at the enemy Master; and whether its headbutt came.
 	released: boolean,
 	master: Model?,
@@ -285,7 +289,7 @@ local function heroesNear(at: Vector3, reach: number): { Model }
 	return found
 end
 
--- Whether it still goes for a hero who struck it: while he struck it within `Grudge` seconds or stays within `Aggro`.
+-- Whether it goes for a hero: while he struck it within `Grudge` seconds or stands within `Aggro`.
 local function holds(b: Beast, model: Model, now: number): boolean
 	if not model.Parent or not living(model) then
 		return false
@@ -294,18 +298,21 @@ local function holds(b: Beast, model: Model, now: number): boolean
 		or HeroKit.flat(model:GetPivot().Position - b.centre).Magnitude <= SETTINGS.Aggro
 end
 
--- The hero it goes for, of those who struck it that it holds on to: the one it fights, till another stands SWITCH
--- studs nearer; else the nearest.
+-- The hero it goes for, of those it holds on to: the one it fights, till another stands SWITCH studs nearer; else the
+-- nearest.
 local function choose(b: Beast, now: number): Model?
-	local best, bestGap = nil, math.huge
 	for model in b.struck do
-		if holds(b, model, now) then
+		if not model.Parent then
+			b.struck[model] = nil
+		end
+	end
+	local best, bestGap = nil, math.huge
+	for _, model in CollectionService:GetTagged("Combatant") do
+		if model:IsA("Model") and model:GetAttribute("Hero") and holds(b, model, now) then
 			local gap = HeroKit.flat(model:GetPivot().Position - b.centre).Magnitude
 			if gap < bestGap then
 				best, bestGap = model, gap
 			end
-		elseif not model.Parent then
-			b.struck[model] = nil
 		end
 	end
 	local fought = b.target
@@ -999,7 +1006,16 @@ local function step(b: Beast, dt: number)
 		circleHere(b)
 	end
 	b.hunting = target ~= nil
+	if now >= b.nextGrowl then
+		local every = if target then GROWL.Fight else GROWL.Calm
+		b.nextGrowl = now + rng:NextNumber(every.Min, every.Max)
+		model:SetAttribute("Growl", Workspace:GetServerTimeNow())
+	end
 	local goal = if target then target:GetPivot().Position else roamGoal(b)
+	-- It turns and strikes to where he will be as its head comes down, walking on as he walks (owner, 2026-12-03: it
+	-- bit where no one stood).
+	local root = if target then target.PrimaryPart else nil
+	local ahead = goal + (if root then HeroKit.flat(root.AssemblyLinearVelocity) * BITE.Hit else Vector3.zero)
 	-- Right in its coils' middle he is straight before it.
 	local aim = HeroKit.flat(goal - b.centre)
 	if target and aim.Magnitude <= 0.1 then
@@ -1064,7 +1080,7 @@ local function step(b: Beast, dt: number)
 		report(b, target, now)
 		return
 	end
-	local want = HeroKit.flat(goal - b.centre)
+	local want = HeroKit.flat(ahead - b.centre)
 	local routed = if target then route(b, goal, now) else nil
 	if routed then
 		want = routed
@@ -1154,7 +1170,7 @@ local function step(b: Beast, dt: number)
 	-- between them, it strikes once he is anywhere its head comes down (owner, 2026-11-27: on the plateau he was
 	-- not struck back). Another it holds on to standing where its head comes down it strikes as well.
 	local aimed = if moving then BITE.Aim else BITE.Radius
-	local under = HeroKit.flat(goal - strikeAt(b, b.look)).Magnitude <= aimed
+	local under = HeroKit.flat(ahead - strikeAt(b, b.look)).Magnitude <= aimed
 	if now >= b.nextBite and not under then
 		for _, other in heroesNear(strikeAt(b, b.look), BITE.Radius * 0.6) do
 			if other ~= target and holds(b, other, now) then
@@ -1237,6 +1253,7 @@ local function come(map: Instance, release: Release?)
 		target = nil,
 		calmSince = 0,
 		nextBite = 0,
+		nextGrowl = math.huge,
 		released = release ~= nil,
 		master = if release then release.master else nil,
 		rammed = false,
@@ -1308,6 +1325,7 @@ local function come(map: Instance, release: Release?)
 	if model.Parent and model:GetAttribute("Phase") == "Out" then
 		b.calmSince = os.clock()
 		b.fightAt = os.clock()
+		b.nextGrowl = os.clock() + rng:NextNumber(GROWL.Fight.Min, GROWL.Fight.Max)
 		model:SetAttribute("Phase", "Fight")
 		TraceService.mark("beast.fight", { heroes = #heroesNear(b.centre, SETTINGS.Aggro) })
 	end

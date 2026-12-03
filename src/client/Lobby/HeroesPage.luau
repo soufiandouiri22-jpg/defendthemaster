@@ -15,6 +15,7 @@ local HeroShop = require(ReplicatedStorage.Shared.HeroShop)
 local Mastery = require(ReplicatedStorage.Shared.Mastery)
 local Pass = require(ReplicatedStorage.Shared.Pass)
 local Profile = require(ReplicatedStorage.Shared.Profile)
+local HeroPreview = require(script.Parent.Parent.HeroPreview)
 local ProfileClient = require(script.Parent.Parent.ProfileClient)
 local UiSound = require(script.Parent.Parent.UiSound)
 local UiStyle = require(script.Parent.Parent.UiStyle)
@@ -431,6 +432,7 @@ function HeroesPage.build(page: Frame, api: any)
 		role.Position = UDim2.new(0, 0, 1, -(above + 29))
 		role.ZIndex = 3
 		Widgets.feel(b)
+		HeroPreview.attach(b, hero)
 		b.Activated:Connect(function()
 			if selected ~= hero then
 				selected = hero

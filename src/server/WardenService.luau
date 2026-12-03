@@ -220,7 +220,9 @@ local function masterAlive(team: string): boolean
 end
 
 local function update(side: Side, now: number)
-	if not MatchService.fighting() or not masterAlive(side.team) then
+	-- The attack videos' hero stands in the Red half of the zone (TestGround's "TestReel").
+	local reel = RunService:IsStudio() and Workspace:GetAttribute("TestReel") ~= nil
+	if not MatchService.fighting() or not masterAlive(side.team) or reel then
 		aim(side, nil, now)
 		return
 	end

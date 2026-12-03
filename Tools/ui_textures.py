@@ -439,12 +439,20 @@ def sparkle(rgba, x, y, cx, cy, r, strength=1.0):
 
 def gem():
     """The gem of the gem counter and every gem price, drawn as the coin is: a faceted purple gem under a dark outline,
-    lit from the upper left, with a twinkle on its table."""
+    lit from the upper left, with a twinkle on its table. Its outline, culet's point included, whole in the image and
+    level with a number beside it, whose figures sit a little low in their line: `low` of the image below its middle
+    (owner, 2026-11-30: its point was cut off, and it stood too low, then too high, measured on the screen)."""
     n = 128
+    s = n - 24
+    hgt = s * 0.92
+    # The outline reaches `line` above the table and about 1.5 `line` below the point.
+    line = 4
+    low = 0.03
+    cy = n / 2 - 0.08 * hgt - 0.25 * line + low * n
     x, y = grid(n, n)
     rgba = np.zeros(x.shape + (4,), np.float32)
-    draw_gem(rgba, x, y, n / 2, n / 2 + 4, n - 14, outline_px=4)
-    sparkle(rgba, x, y, n * 0.3, n * 0.24, 13)
+    draw_gem(rgba, x, y, n / 2, cy, s, outline_px=line)
+    sparkle(rgba, x, y, n * 0.3, cy - hgt * 0.42 + 7, 13)
     save(rgba, "hud_gem.png")
 
 
@@ -488,6 +496,70 @@ def gem_pack(index, background):
     for k, (sx, sy, sr) in enumerate([(70, 70, 16), (196, 96, 12), (150, 40, 10), (214, 170, 9)][: index + 2]):
         sparkle(rgba, x, y, sx, sy, sr, 0.9 if k == 0 else 0.7)
     save(rgba, f"gem_pack_{index + 1}{'_icon' if background else ''}.png")
+
+
+def polyline_sdf(x, y, points, radius):
+    """Distance to a thick line through `points` with round ends (negative inside)."""
+    dist = np.full(x.shape, np.inf, np.float32)
+    for (ax, ay), (bx, by) in zip(points, points[1:]):
+        ex, ey = bx - ax, by - ay
+        px, py = x - ax, y - ay
+        s = np.clip((px * ex + py * ey) / (ex * ex + ey * ey), 0, 1)
+        dist = np.minimum(dist, np.hypot(px - ex * s, py - ey * s))
+    return dist - radius
+
+
+def pass_product(kind):
+    """A Robux product of the season pass on the gem packs' dark purple tile: the premium track's gold crown, green
+    chevrons pointing up for bought levels (one for a level, three for ten), or the crown over two chevrons for the
+    premium track with ten levels."""
+    n = 256
+    x, y = grid(n, n)
+    rgba = np.zeros(x.shape + (4,), np.float32)
+    tile = rounded_box(x, y, n / 2, n / 2, n / 2 - 2, n / 2 - 2, 40)
+    t = np.clip(np.hypot(x - n / 2, y - n * 0.45) / (n * 0.7), 0, 1)[..., None]
+    paint(rgba, coverage(tile), rgb(92, 40, 160) * (1 - t) + rgb(28, 10, 52) * t)
+    paint(rgba, band(tile + 6, 3) * 0.6, rgb(255, 206, 90))
+    r = np.hypot(x - n / 2, y - n / 2)
+    paint(rgba, np.exp(-(r / (n * 0.26)) ** 2) * 0.5, rgb(214, 150, 255))
+
+    def draw_crown(cx, cy, w, h):
+        d, band_top, band_bottom = crown_sdf(x - (cx - w / 2), y - (cy - h / 2), w, h)
+        light = np.clip(1.15 - (y - (cy - h / 2)) / h * 0.6, 0, 1.2)[..., None]
+        paint(rgba, coverage(d - 7), rgb(58, 30, 8))
+        paint(rgba, coverage(d), rgb(255, 206, 74) * light)
+        top = cy - h / 2
+        for jx, colour in ((0.3, rgb(120, 200, 255)), (0.5, rgb(236, 60, 70)), (0.7, rgb(120, 200, 255))):
+            jewel = np.hypot(x - (cx - w / 2 + w * jx), y - (top + (band_top + band_bottom) / 2)) - h * 0.065
+            paint(rgba, coverage(jewel + 0.5), colour)
+            paint(rgba, band(jewel, 2), rgb(58, 30, 8))
+
+    def chevron(cx, cy, w, h, thick):
+        points = [(cx - w / 2, cy + h / 2), (cx, cy - h / 2), (cx + w / 2, cy + h / 2)]
+        d = polyline_sdf(x, y, points, thick / 2)
+        light = np.clip(1.2 - (y - (cy - h / 2)) / (h + thick) * 0.6, 0, 1.2)[..., None]
+        paint(rgba, coverage(d - 6), rgb(20, 52, 14))
+        paint(rgba, coverage(d), rgb(130, 226, 84) * light)
+
+    if kind == "premium":
+        draw_crown(n / 2, n / 2 + 4, 170, 146)
+        sparkles = [(58, 62, 16), (200, 74, 12), (206, 196, 10)]
+    elif kind == "level":
+        chevron(n / 2, n / 2 + 6, 150, 82, 34)
+        sparkles = [(60, 70, 14), (198, 196, 10)]
+    elif kind == "levels":
+        for cy in (82, 130, 178):
+            chevron(n / 2, cy, 150, 56, 28)
+        sparkles = [(48, 60, 14), (210, 70, 12), (206, 210, 10)]
+    else:
+        draw_crown(n / 2, 92, 136, 116)
+        for cy in (170, 208):
+            chevron(n / 2, cy, 120, 36, 22)
+        sparkles = [(46, 52, 14), (212, 60, 12), (40, 200, 10)]
+    for k, (sx, sy, sr) in enumerate(sparkles):
+        sparkle(rgba, x, y, sx, sy, sr, 0.9 if k == 0 else 0.7)
+    rgba[..., 3] = coverage(tile)
+    save(rgba, f"pass_{kind}_icon.png")
 
 
 def party_tick():
@@ -548,6 +620,11 @@ if __name__ == "__main__":
         for i in range(len(GEM_PILES)):
             gem_pack(i, False)
             gem_pack(i, True)
+        sys.exit()
+    if sys.argv[1:] == ["pass"]:
+        # The season pass's Robux products' icons: its premium track, one level, ten levels and both together.
+        for kind in ("premium", "level", "levels", "bundle"):
+            pass_product(kind)
         sys.exit()
     if sys.argv[1:] == ["tutorial"]:
         edge_arrow()

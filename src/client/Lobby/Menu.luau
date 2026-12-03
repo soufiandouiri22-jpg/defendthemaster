@@ -13,6 +13,7 @@ local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
 
 local Assets = require(ReplicatedStorage.Shared.Assets)
+local HeroPreview = require(script.Parent.Parent.HeroPreview)
 local Profile = require(ReplicatedStorage.Shared.Profile)
 local ProfileClient = require(script.Parent.Parent.ProfileClient)
 local UiSound = require(script.Parent.Parent.UiSound)
@@ -65,6 +66,7 @@ function Menu.start()
 	pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Backpack, false)
 	pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Health, false)
 	task.spawn(Showcase.start)
+	HeroPreview.start()
 
 	local player = Players.LocalPlayer
 	local gui = UiStyle.screen("Menu", player:WaitForChild("PlayerGui"), 10)

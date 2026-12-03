@@ -1,6 +1,14 @@
 -- Shared settings of Defend The Master.
 local Config = {}
 
+-- The heroes' attack previews (Client.HeroPreview) share long videos, as Roblox charges 2000 Robux for each upload
+-- whatever its length: each hero's Preview plays its own stretch, From that second for Length seconds. The first
+-- holds Renka, Haldrek, Kaeda, Mavorak, Rowan, Astryn and Korrund in turn (.local/recordings/upload/previews_1.mp4,
+-- 720p, Tools/upload_video.py); the second Bjorn, Brontar, Corvin, Jestrel, Kraeven, Mortael, Shadowren and Zahra
+-- (previews_2.mp4).
+local PREVIEWS_1 = "rbxassetid://113246469838206"
+local PREVIEWS_2 = "rbxassetid://91768132085684"
+
 Config.HeroesPerTeam = 4
 
 -- The colosseum (design 01): a round sand arena 250 studs across. Red's end is north (-Z), Blue's south (+Z).
@@ -233,15 +241,16 @@ Config.Wardens = {
 -- (MasterService) can strike it, its own cannot, and from its headbutt on it loses `Decay` of its health a second,
 -- so it falls soon after.
 Config.Beast = {
-	-- 15% smaller than the 3.5 it had first (owner, 2026-11-26).
-	Scale = 2.975,
+	-- 15% smaller than the 3.5 it had first (owner, 2026-11-26), then 30% bigger, and 30% bigger again, its hole with it
+	-- and what it reaches (`Radius`, `Bite.Reach` and `Bite.Radius`; owner, 2026-12-03).
+	Scale = 5.0278,
 	-- Eight minutes in, as League's Rift Herald first came (owner, 2026-11-27: ten was late).
 	At = 480,
 	From = 45,
 	To = 95,
 	Off = 10,
 	Rumble = 6,
-	Hole = 7,
+	Hole = 11.83,
 	Height = 26,
 	Leap = 44,
 	Flight = 2.6,
@@ -260,16 +269,21 @@ Config.Beast = {
 	-- minutes in, heroes are strong and several strike it together: 3600 and 100 went down too soon, and 9000 too
 	-- (owner, 2026-11-27: 30% more).
 	Health = 11700,
-	Radius = 13,
+	Radius = 21.97,
 	Turn = 2.5,
 	Speed = 16,
 	Roam = { Radius = 16, Speed = 6 },
 	Middle = { X = 110, Z = 32 },
+	-- It goes for the nearest hero within `Aggro` studs of its coil's middle by itself, struck or not (owner,
+	-- 2026-12-03), and for one who struck it within `Grudge` seconds wherever he is.
 	Grudge = 12,
-	Aggro = 40,
+	Aggro = 60,
+	-- Now and then it growls, going on as it does (owner, 2026-12-03: its roar only coming out): every `Fight` seconds
+	-- while it fights, every `Calm` while it roams.
+	Growl = { Fight = NumberRange.new(6, 12), Calm = NumberRange.new(10, 18) },
 	-- Its head comes down 0.62 to 0.68 s into the Attack clip and lies there till 0.95 s, its middle 22.6 studs before
-	-- its coil's middle, its fangs 24.8 (Play, 2026-11-26).
-	Bite = { Every = 2.4, Length = 1.3, Hit = 0.68, Reach = 24, Radius = 5.5, Aim = 2.5, Damage = 160 },
+	-- its coil's middle, its fangs 24.8 (Play, 2026-11-26), at its Scale then (2.975).
+	Bite = { Every = 2.4, Length = 1.3, Hit = 0.68, Reach = 40.56, Radius = 9.3, Aim = 2.5, Damage = 160 },
 	Calm = 6,
 	Heal = 0.2,
 	Dying = 3.8,
@@ -1116,7 +1130,7 @@ Config.Minions = {
 -- a combo hit's `Recover` is the seconds after its hit before the next. Combo hits may share one clip, each playing
 -- only its part of it, from its `From` (its `Again` when the combo comes round to it) to its `Until` (seconds into it),
 -- its `Hit` counted from the clip's start. A "Throw" lets go at its `Release` (or each of its
--- `Releases`), `Count` projectiles fanned over `Spread` degrees; each stops at the first enemy in its way, or with
+-- `Releases`), its motion played at its `Speed`, `Count` projectiles fanned over `Spread` degrees; each stops at the first enemy in its way, or with
 -- `Pierce` strikes everyone it passes once; a shot of a weapon that flies itself back (Projectile.Returns) with a `Back`
 -- strikes everyone on its way back too, with that share of its damage, once each and only once it has left those it was
 -- still in as it turned (CombatService), a seeking one turning as far as its Range from where it left once it is
@@ -1126,7 +1140,11 @@ Config.Minions = {
 -- indicator's) with no wall between, the nearest first and round again when there are fewer (HeroKit.seekShare), each
 -- striking for itself and through the others on its way to its own, or all towards the crosshair when there is none; they hang `Split` seconds where they split from
 -- his weapon first, those of the fan's sides sliding out to his left and right (HeroControls). Its `Turns` (degrees to his right, one a release) turn each
--- release from the crosshair where its motion swings his weapon across, so they go where it points. A "Dash" without `Damage` only moves him, and `Trail = false` leaves out
+-- release from the crosshair where its motion swings his weapon across, so they go where it points. A Throw's
+-- `Summon` calls up fire round him in its motion till its Release (FireEffects.summon, HeroControls): from `From` a
+-- ring of fire `Radius` studs round him and the part of his weapons named by its `Weapon` trailing fire, from
+-- `Circle` `Flames` balls of fire circling him at `Height`, `Turns` times round, and from `Gather` gathering on that
+-- part's tip, where his projectile leaves (his Projectile's `From`). A "Dash" without `Damage` only moves him, and `Trail = false` leaves out
 -- the shadow along its way; its `Shot` is a projectile he lets go on the way, at `Release` seconds into its motion.
 -- With a `Slash` those he passed are struck only when his weapon cuts, `Time` seconds into its motion (after `Move`),
 -- together with everyone within its `Range` of where he lands.
@@ -1187,7 +1205,8 @@ Config.Minions = {
 -- kit's `ShotsFrom` may name another). With `Returns` the component is the weapon he holds itself: it leaves his hand,
 -- comes back into it after it stops, and is not seen in his hand meanwhile; a pair of components (`{ right, left }`)
 -- is a weapon in each hand, a fan's projectiles on his right side the first, on his left the second. `Frost` (a
--- colour) dresses it in icy starlight instead of a trail; `Stars` (a colour) leaves little stars behind it. With `ThroughAll` it flies on through the ground, walls and everything else in its
+-- colour) dresses it in icy starlight instead of a trail; `Stars` (a colour) leaves little stars behind it. With
+-- `Fire` it is a ball of fire (FireEffects.fireball) instead of a component. With `ThroughAll` it flies on through the ground, walls and everything else in its
 -- way, and seeks enemies behind them too. With `Gun`
 -- they are a gun's
 -- rounds (GunEffects: "Revolver", "Bomb", "Rifle"), with a flash at the barrel and a strike where they stop; a kit's
@@ -1248,6 +1267,20 @@ Config.Heroes = {
 			E = "rbxassetid://73253955950887",
 			R = "rbxassetid://84723458776390",
 			Dash = "rbxassetid://72946588578679",
+		},
+		-- His attacks' video in the heroes' cards, as Renka's (.local/recordings/shadowren/shadowren.mp4).
+		Preview = {
+			Video = PREVIEWS_2,
+			From = 153.65,
+			Length = 22.85,
+			Starts = { M1 = 0, M2 = 5.55, E = 10.7, R = 14.37, Dash = 20.13 },
+			Lines = {
+				M1 = "Two quick dagger cuts, then a spin that strikes all around him.",
+				M2 = "Leaps onto the spot and lands in a ring of shadow.",
+				E = "Throws a shadow dagger at the first foe in its way.",
+				R = "Fast sweeps before him, ending in a slam of shadow all around him.",
+				Dash = "Lunges through the shadows, cutting everyone he passes.",
+			},
 		},
 		Pack = "ShadowDuelist",
 		Weapons = { "DaggerRight", "DaggerLeft" },
@@ -1381,6 +1414,20 @@ Config.Heroes = {
 			-- Rowan himself hopping out of green wind (the bow alone of before: rbxassetid://104572602673907,
 			-- Art/Icons/Rowan/Dash_bow.png).
 			Dash = "rbxassetid://101776187267573",
+		},
+		-- His attacks' video in the heroes' cards, as Renka's (.local/recordings/rowan/final/rowan.mp4).
+		Preview = {
+			Video = PREVIEWS_1,
+			From = 88.283,
+			Length = 21.1,
+			Starts = { M1 = 0, M2 = 5.67, E = 10.23, R = 14.18, Dash = 18.33 },
+			Lines = {
+				M1 = "Quick arrows at the foe in front of him.",
+				M2 = "Draws his bow full and looses a heavy arrow through everyone in its line.",
+				E = "Five arrows in quick succession at the foe ahead.",
+				R = "A fan of seven arrows that fly through everyone before him.",
+				Dash = "Dashes forward and shoots an arrow at the foe ahead.",
+			},
 		},
 		Pack = "Ranger",
 		-- The bow and the arrow are skinned to the pack's bones, the quiver is rigid on his back (Shared.Motion).
@@ -1518,6 +1565,20 @@ Config.Heroes = {
 			E = "rbxassetid://126999387085945",
 			R = "rbxassetid://113799512510557",
 			Dash = "rbxassetid://134137025780012",
+		},
+		-- His attacks' video in the heroes' cards, as Renka's (.local/recordings/mavorak/final/mavorak.mp4).
+		Preview = {
+			Video = PREVIEWS_1,
+			From = 63.683,
+			Length = 24.6,
+			Starts = { M1 = 0, M2 = 5.37, E = 10.57, R = 14.93, Dash = 21.88 },
+			Lines = {
+				M1 = "Three bolts of dark magic at the foe in front of him.",
+				M2 = "Slams his staff down, blasting everyone around him.",
+				E = "Hurls three bolts of dark magic, fanned out before him.",
+				R = "Rises into the air, then crashes down in a blast on everyone around him.",
+				Dash = "Dashes forward and fires a bolt of dark magic at the foe ahead.",
+			},
 		},
 		Pack = "Elementalist",
 		-- The staff hangs from his right hand (Tools/keyframe_pack.py).
@@ -1703,11 +1764,27 @@ Config.Heroes = {
 			R = "rbxassetid://97464825397698",
 			Dash = "rbxassetid://115904017856160",
 		},
+		-- His attacks' video in the heroes' cards, as Renka's (.local/recordings/mortael/mortael.mp4).
+		Preview = {
+			Video = PREVIEWS_2,
+			From = 125.083,
+			Length = 28.567,
+			Starts = { M1 = 0, M2 = 6.07, E = 11.28, R = 17.23, Dash = 25.1 },
+			Lines = {
+				M1 = "Three wide, heavy sweeps of his scythe.",
+				M2 = "Four wide sweeps of his scythe before him.",
+				E = "Cuts all around him, then leaps high and comes down scythe first.",
+				R = "Spins up a ring of fire around him and hurls it as a great fireball.",
+				Dash = "A leaping cut to the spot that leaves a trail of fire.",
+			},
+		},
 		Pack = "ScytheWielder",
 		-- The scythe is rigid, its shaft and blade each on a Motor6D from the root part (Shared.Motion).
 		Weapons = { "Scythe" },
 		-- The parts of his weapons that burn (HeroLook): the scythe's blade.
 		Burning = { "Scythe02" },
+		-- His R's fireball (FireEffects.fireball), seen leaving his blade's tip, where its fire gathered.
+		Projectile = { From = "Scythe02", Fire = true },
 		Motions = {
 			Idle = "RA-SCW-015",
 			Run = "RA-SCW-005",
@@ -1749,37 +1826,59 @@ Config.Heroes = {
 				Range = 9,
 				Angle = 150,
 			},
-			-- A short leap with an overhead sweep, landing in a ring of damage (owner, 2026-10-31; on M2 before). Before
-			-- he jumps he cuts, spins and cuts again all round him (the blade fastest at 0.35, 0.85 and 1.05), lightly.
+			-- A leap high into the air and down onto the spot aimed at, scythe first (086, his R before; owner,
+			-- 2026-12-02: his E now, as strong as his E was, 035's short leap with an overhead sweep, which looked
+			-- too much like it). Before he jumps he cuts and spins once all round him (the blade fastest at 0.35 and
+			-- 0.75, about 9 studs out), which strike too, the two together as hard as 035's three cuts (44 and Ratio
+			-- 0.44 against 45 and 0.45); he strikes the ground at 2.07 and bounces up once more before he stands. Its
+			-- reach, landing and cooldown are 035's (12, 100 within 8, 8 s), not the R's (22, 240 within 12, 40 s).
 			E = {
 				Kind = "Leap",
-				Motion = "RA-SCW-035",
+				Motion = "RA-SCW-086",
 				Indicator = "Zone",
 				Cooldown = 8,
 				Range = 12,
 				Radius = 8,
 				Damage = 100,
 				Ratio = 1,
-				Takeoff = 1.45,
-				Land = 2.0,
-				Swings = { Hits = { 0.35, 0.85, 1.05 }, Damage = 15, Ratio = 0.15, Range = 8 },
-			},
-			-- A leap high into the air and down onto the spot aimed at, scythe first. Before he jumps he cuts and spins
-			-- once all round him (the blade fastest at 0.35 and 0.75, about 9 studs out), which strike too; he strikes
-			-- the ground at 2.07 and bounces up once more before he stands. The landing is far from where the swings
-			-- reach, so one foe seldom takes both.
-			R = {
-				Kind = "Leap",
-				Motion = "RA-SCW-086",
-				Indicator = "Zone",
-				Cooldown = 40,
-				Range = 22,
-				Radius = 12,
-				Damage = 240,
-				Ratio = 1.3,
 				Takeoff = 0.73,
 				Land = 2.07,
-				Swings = { Hits = { 0.35, 0.75 }, Damage = 30, Ratio = 0.3, Range = 9 },
+				Swings = { Hits = { 0.35, 0.75 }, Damage = 22, Ratio = 0.22, Range = 9 },
+			},
+			-- His fire called up and hurled (062, owner 2026-12-02): he whirls his scythe round him, his blade
+			-- trailing fire, as a ring of fire wakes on the ground round him (Summon), spins round twice (1.73 to
+			-- 3.77 s) as balls of fire rise out of the ring and circle him, ever faster, and raises his scythe
+			-- overhead (straight up at 3.83 s, held till 4.3), the fire spiralling up into its tip; there he lets the
+			-- fireball go at the crosshair (Release), bursting at the first enemy, wall or floor over everyone within
+			-- Blast studs. Played at 1.2 (owner, 2026-12-02: too long in coming at 1), it lets go 3.2 s after the
+			-- cast; the times here are the clip's. A little harder than his leap on R before (240, Ratio 1.3, on
+			-- everyone within 12 of where he landed, up to 22 away, after 2.07 s) for coming later, and under
+			-- Mavorak's orb (320, Ratio 1, Blast 10, after 3 s in the air) at base: from as far off (40 against 45)
+			-- and as slow (70), as long in coming (the fire round him warning everyone), so it can be stepped out of.
+			R = {
+				Kind = "Throw",
+				Motion = "RA-SCW-062",
+				Speed = 1.2,
+				Indicator = "Arrow",
+				Cooldown = 40,
+				Release = 3.85,
+				ProjectileSpeed = 70,
+				Range = 40,
+				Width = 4,
+				OrbScale = 2,
+				Blast = 10,
+				Damage = 270,
+				Ratio = 1.3,
+				Summon = {
+					Weapon = "Scythe02",
+					From = 0.15,
+					Circle = 1.7,
+					Gather = 3.55,
+					Radius = 5.5,
+					Height = 2.4,
+					Flames = 5,
+					Turns = 2,
+				},
 			},
 			-- A leaping cut to where he aims (Shift), striking everyone he passes through once, and those round where
 			-- he lands, when his scythe cuts as he comes down (owner, 2026-11-01; its fastest stroke, 0.97 s into the
@@ -1867,6 +1966,20 @@ Config.Heroes = {
 			E = "rbxassetid://74206212358630",
 			R = "rbxassetid://107528327381897",
 			Dash = "rbxassetid://107224308098742",
+		},
+		-- His attacks' video in the heroes' cards, as Renka's (.local/recordings/brontar/brontar.mp4).
+		Preview = {
+			Video = PREVIEWS_2,
+			From = 28.483,
+			Length = 21.5,
+			Starts = { M1 = 0, M2 = 4.75, E = 8.5, R = 12.25, Dash = 18.25 },
+			Lines = {
+				M1 = "Three heavy swings of his greatsword, the last the hardest.",
+				M2 = "Two cuts down and a heavy third before him.",
+				E = "Thrusts his sword ahead and shocks the nearest foes three times.",
+				R = "Raises his sword and calls four bolts of lightning down on the spot.",
+				Dash = "Charges ahead, striking everyone in his way.",
+			},
 		},
 		Pack = "GreatswordKnight",
 		-- The greatsword is held in his right hand as on the pack's rig (HeroLook).
@@ -2004,6 +2117,20 @@ Config.Heroes = {
 			E = "rbxassetid://131531613248744",
 			R = "rbxassetid://99179165077080",
 			Dash = "rbxassetid://124302067480481",
+		},
+		-- His attacks' video in the heroes' cards, as Renka's (.local/recordings/jestrel/jestrel.mp4).
+		Preview = {
+			Video = PREVIEWS_2,
+			From = 72.383,
+			Length = 30.433,
+			Starts = { M1 = 0, M2 = 5.55, E = 12.02, R = 16.97, Dash = 24.67 },
+			Lines = {
+				M1 = "Three laser beams from his cane, the last the hardest.",
+				M2 = "Strikes his cane into the ground twice, sending waves all around him.",
+				E = "Raises his cane and fires six quick laser beams.",
+				R = "Leaps high and rains laser beams down on a wide circle.",
+				Dash = "Vanishes from his enemies' sight and runs faster.",
+			},
 		},
 		Pack = "TricksterCaster",
 		-- His slams strike the ground in white light, instead of shadow (ShadowEffects.Light; owner, 2026-11-01).
@@ -2209,6 +2336,20 @@ Config.Heroes = {
 			R = "rbxassetid://136038754142153",
 			Dash = "rbxassetid://111595173340478",
 		},
+		-- His attacks' video in the heroes' cards, as Renka's (.local/recordings/korrund/final/korrund.mp4).
+		Preview = {
+			Video = PREVIEWS_1,
+			From = 130.967,
+			Length = 22.1,
+			Starts = { M1 = 0, M2 = 6.05, E = 11.07, R = 15.03, Dash = 19.55 },
+			Lines = {
+				M1 = "Three heavy blows of his chainsaw axe at the foe in front of him.",
+				M2 = "Slams the ground around him, then braces to take less damage for a while.",
+				E = "Charges forward and cuts everyone where he stops.",
+				R = "Leaps up and crashes down on everyone where he lands, then braces against damage.",
+				Dash = "Charges forward, striking the foe he runs into.",
+			},
+		},
 		Pack = "Wildguard",
 		-- He holds his own axe and fist from the catalog (Look), so the pack's axe and shield are not shown.
 		Weapons = {},
@@ -2357,6 +2498,20 @@ Config.Heroes = {
 			R = "rbxassetid://76683046055055",
 			Dash = "rbxassetid://130312930580945",
 		},
+		-- Her attacks' video in the heroes' cards, as Renka's (.local/recordings/kaeda/final/kaeda.mp4).
+		Preview = {
+			Video = PREVIEWS_1,
+			From = 43.567,
+			Length = 20.117,
+			Starts = { M1 = 0, M2 = 4.27, E = 8.47, R = 12.28, Dash = 17.25 },
+			Lines = {
+				M1 = "Three quick katana cuts at the foe in front of her.",
+				M2 = "A kick and two katana cuts at everyone before her.",
+				E = "Leaps up and strikes everyone where she lands.",
+				R = "Four fast cuts at everyone before her, then a slam around her.",
+				Dash = "Dashes forward, cutting the foe she passes.",
+			},
+		},
 		Pack = "KatanaSwordsman",
 		-- The pack's katana in her right hand and its scabbard at her hips, drawn and sheathed as the clips say.
 		Weapons = { "Katana", "Scabbard" },
@@ -2499,6 +2654,20 @@ Config.Heroes = {
 			E = "rbxassetid://120191399955023",
 			R = "rbxassetid://106343107467501",
 			Dash = "rbxassetid://119322775683805",
+		},
+		-- His attacks' video in the heroes' cards, as Renka's (.local/recordings/corvin/corvin.mp4).
+		Preview = {
+			Video = PREVIEWS_2,
+			From = 49.983,
+			Length = 22.4,
+			Starts = { M1 = 0, M2 = 4.5, E = 8.25, R = 12.75, Dash = 19.25 },
+			Lines = {
+				M1 = "Revolver shots at the first foe in their way.",
+				M2 = "Seven quick shots as he sweeps his gun across.",
+				E = "Fires a bomb round that bursts in fire where it hits.",
+				R = "Looks through his rifle's scope for one heavy shot across the arena.",
+				Dash = "A leaping kick that strikes where he lands.",
+			},
 		},
 		Pack = "Gunslinger",
 		-- His heavy rounds and bomb burst in fire (FireEffects.blast).
@@ -2696,6 +2865,20 @@ Config.Heroes = {
 			R = "rbxassetid://129056945361620",
 			Dash = "rbxassetid://107188406051734",
 		},
+		-- His attacks' video in the heroes' cards, as Renka's (.local/recordings/haldrek/final/haldrek.mp4).
+		Preview = {
+			Video = PREVIEWS_1,
+			From = 21.867,
+			Length = 21.7,
+			Starts = { M1 = 0, M2 = 5.15, E = 10.2, R = 14.82, Dash = 19.03 },
+			Lines = {
+				M1 = "Three sword strikes at the foe in front of him.",
+				M2 = "Two sword sweeps before him, then slams the ground around him.",
+				E = "One great swing that knocks everyone before him far away.",
+				R = "Four sword sweeps before him, then slams the ground around him.",
+				Dash = "Charges forward, striking the foe he runs into.",
+			},
+		},
 		Pack = "ArenaFighter",
 		-- The pack's sword in his right hand and its shield on his left forearm, in every clip (ReplicatedStorage.
 		-- ArenaFighter.Components, from the model uploaded by Tools/upload_model.py).
@@ -2833,6 +3016,22 @@ Config.Heroes = {
 			R = "rbxassetid://116565754580889",
 			Dash = "rbxassetid://79190676541386",
 		},
+		-- Her attacks' video in the heroes' cards (Client.HeroPreview): M1, M2, E, R and Dash one after another
+		-- (.local/recordings/renka/final/renka.mp4) in the shared video, each key's first second in her stretch, and
+		-- what each does under it.
+		Preview = {
+			Video = PREVIEWS_1,
+			From = 0,
+			Length = 21.867,
+			Starts = { M1 = 0, M2 = 4.52, E = 9.38, R = 13.48, Dash = 18.6 },
+			Lines = {
+				M1 = "Three quick spear strikes at the foe in front of her.",
+				M2 = "Sweeps and twirls her spear, striking everyone around her four times.",
+				E = "Vaults on her spear and strikes everyone where she lands.",
+				R = "Dives from the sky spear first, then sweeps around her once.",
+				Dash = "Vaults forward, striking everyone she passes.",
+			},
+		},
 		Pack = "Lancer",
 		-- The pack's spear in her left hand, in every clip (ReplicatedStorage.Lancer.Components; a placeholder until
 		-- the spear's model is chosen).
@@ -2896,10 +3095,12 @@ Config.Heroes = {
 				Swings = { Hits = { 0.8 }, Damage = 70, Ratio = 0.7, Range = 8 },
 			},
 			-- She vaults high into the sky and dives spear first onto the spot aimed at (061, owner 2026-11-06),
-			-- striking everyone round it, then sweeps her spear round her twice (2.25 and 2.8 s). The clip leaps 36
-			-- studs up and 18 back on its own, out of her camera's view: played Grounded, the game lifts her as high
-			-- instead (Rise, from 0.42 to 0.9 s, diving from 0.93 to the ground at 1.18) and carries her there, as
-			-- far as Mortael's leap (22). 260 in all on one foe, as Kaeda's R.
+			-- striking everyone round it, then sweeps her spear round her once (2.25 s); the sweep back after it
+			-- (2.8 s) only brings her spear back and strikes no one, and she may act again as the first ends (owner,
+			-- 2026-12-02: a little too strong, 30 less). The clip leaps 36 studs up and 18 back on its own, out of her
+			-- camera's view: played Grounded, the game lifts her as high instead (Rise, from 0.42 to 0.9 s, diving
+			-- from 0.93 to the ground at 1.18) and carries her there, as far as Mortael's leap (22). 230 in all on one
+			-- foe, against Kaeda's 260.
 			R = {
 				Kind = "Leap",
 				Motion = "RA-LAN-061",
@@ -2917,8 +3118,8 @@ Config.Heroes = {
 				RiseEnd = 0.9,
 				Fall = 0.93,
 				Dive = true,
-				Busy = 2.85,
-				Swings = { Hits = { 2.25, 2.8 }, Damage = 30, Ratio = 0.15, Range = 9 },
+				Busy = 2.3,
+				Swings = { Hits = { 2.25 }, Damage = 30, Ratio = 0.15, Range = 9 },
 			},
 			-- A vault on her spear to where she aims (Shift, 052, owner 2026-11-06), as Corvin's leaping kick: off the
 			-- ground at 0.05 s of the clip, high in the air, the spear swept out before her as she comes down (its
@@ -2991,6 +3192,20 @@ Config.Heroes = {
 			E = "rbxassetid://115299689594266",
 			R = "rbxassetid://80890338941681",
 			Dash = "rbxassetid://130507130352870",
+		},
+		-- Its attacks' video in the heroes' cards, as Renka's (.local/recordings/astryn/final/astryn.mp4).
+		Preview = {
+			Video = PREVIEWS_1,
+			From = 109.383,
+			Length = 21.583,
+			Starts = { M1 = 0, M2 = 5.35, E = 9, R = 13.52, Dash = 19.07 },
+			Lines = {
+				M1 = "Three throws of its star globe, flying through every foe in its way.",
+				M2 = "Sends its globe circling around it, striking everyone close four times.",
+				E = "Splits its globe into two seeking stars that each strike a foe.",
+				R = "Sinks its globe into the ground and bursts a pillar of ice up under its foes.",
+				Dash = "Dashes forward on a trail of icy light, striking the foe it passes.",
+			},
 		},
 		Pack = "CelestialCaster",
 		-- The pack's star globe in its left hand (Tools/keyframe_pack.py); not its card case on the back (owner,
@@ -3145,6 +3360,8 @@ Config.Heroes = {
 				Cooldown = 7,
 				Range = 14,
 				Width = 3,
+				Damage = 22,
+				Ratio = 0.25,
 				Start = 0.03,
 				Move = 0.28,
 				Stop = 0.4,
@@ -3190,6 +3407,20 @@ Config.Heroes = {
 			E = "rbxassetid://93728098920083",
 			R = "rbxassetid://133321031021143",
 			Dash = "rbxassetid://87285768801481",
+		},
+		-- His attacks' video in the heroes' cards, as Renka's (.local/recordings/kraeven/kraeven.mp4).
+		Preview = {
+			Video = PREVIEWS_2,
+			From = 102.817,
+			Length = 22.267,
+			Starts = { M1 = 0, M2 = 4.7, E = 9.15, R = 14.15, Dash = 19.4 },
+			Lines = {
+				M1 = "Quick cuts with both swords.",
+				M2 = "Twice round low, then a spinning hop that strikes all around him.",
+				E = "Throws both swords through his foes and catches them on the way back.",
+				R = "Spreads wings of light, rises high and dives spinning onto the spot.",
+				Dash = "A quick dash through his foes.",
+			},
 		},
 		Pack = "TwinbladeFighter",
 		-- The pack's two swords, one in each hand, drawn and sheathed as the clips say.
@@ -3361,6 +3592,20 @@ Config.Heroes = {
 			R = "rbxassetid://131789301706823",
 			Dash = "rbxassetid://89506102957610",
 		},
+		-- His attacks' video in the heroes' cards, as Renka's (.local/recordings/bjorn/bjorn.mp4).
+		Preview = {
+			Video = PREVIEWS_2,
+			From = 0,
+			Length = 28.483,
+			Starts = { M1 = 0, M2 = 5.45, E = 10.9, R = 15.65, Dash = 24.82 },
+			Lines = {
+				M1 = "Three heavy swings of his greataxe.",
+				M2 = "Spins twice with his axe, then slams it into the ground.",
+				E = "Two sweeps around him, then a hop onto the spot and a slam.",
+				R = "Roars himself into a fury: he runs faster and swings faster and harder.",
+				Dash = "Charges ahead, striking everyone in his way.",
+			},
+		},
 		Pack = "GreataxeBerserker",
 		-- The pack's greataxe in his right hand, drawn and put away as the clips say.
 		Weapons = { "Greataxe" },
@@ -3504,6 +3749,20 @@ Config.Heroes = {
 			E = "rbxassetid://100736174459177",
 			R = "rbxassetid://125638782868598",
 			Dash = "rbxassetid://139383292059489",
+		},
+		-- Her attacks' video in the heroes' cards, as Renka's (.local/recordings/zahra/zahra.mp4).
+		Preview = {
+			Video = PREVIEWS_2,
+			From = 176.5,
+			Length = 20.35,
+			Starts = { M1 = 0, M2 = 5.02, E = 9.17, R = 13.07, Dash = 17.73 },
+			Lines = {
+				M1 = "Throws her chakrams through her foes and back.",
+				M2 = "Her chakrams circle around her like saw blades.",
+				E = "Throws both chakrams at once through everyone in their way.",
+				R = "Rolls her giant chakrams through the ground onto the spot.",
+				Dash = "Dashes ahead in a cloud of dust.",
+			},
 		},
 		Pack = "BladeDancer",
 		-- The pack's two chakrams, one in each hand, drawn and put away as the clips say.
@@ -3982,6 +4241,44 @@ Config.Lighting = {
 			Flame = { Brightness = 2, Range = 7 },
 		},
 	},
+	-- The storm the beast brings (client StormView; owner, 2026-12-03, after a video of a boss in another game): from
+	-- the moment the ground starts to tremble the sky clouds over in `In` seconds, the light goes dark, cold and grey
+	-- with blue fog that swallows the distance, and rain sets in; lightning flashes now and then, its thunder after
+	-- it. From its death the sky clears again in `Out` seconds. The light and the fog go from the arena's preset to
+	-- these; `Grade` is a grade of its own over the preset's (MatchGrade), from none. Dark and blue like the owner's
+	-- screenshot of another game's storm, kept light enough to fight in. The sky is the arena's own, darkened by the
+	-- fog's thick `Haze` (thick haze deepens to blue, so its `Color` is a warm grey): a sky can only be swapped, never
+	-- faded, and every swap showed (owner, 2026-12-03: it has to be seamless).
+	Storm = {
+		In = 8,
+		Out = 10,
+		Brightness = 1,
+		Ambient = Color3.fromRGB(60, 68, 88),
+		OutdoorAmbient = Color3.fromRGB(70, 80, 104),
+		ColorShiftTop = Color3.fromRGB(150, 165, 195),
+		EnvironmentDiffuseScale = 0.6,
+		-- Wet: what shines shines more.
+		EnvironmentSpecularScale = 0.9,
+		ShadowSoftness = 1,
+		Exposure = -0.1,
+		Atmosphere = {
+			Density = 0.45,
+			Offset = 0.1,
+			Color = Color3.fromRGB(132, 124, 118),
+			Decay = Color3.fromRGB(30, 42, 66),
+			Glare = 0,
+			Haze = 5,
+		},
+		Grade = { Saturation = -0.35, Contrast = 0.08, Brightness = 0, Tint = Color3.fromRGB(200, 214, 245) },
+		-- A lightning flash: how bright the sky, the fog and the clouds light up (Color), the picture's brightening and
+		-- the exposure's at its peak, and the seconds between flashes once the storm is full.
+		Flash = {
+			Color = Color3.fromRGB(214, 224, 255),
+			Brightness = 0.22,
+			Exposure = 0.9,
+			Every = NumberRange.new(7, 15),
+		},
+	},
 }
 
 Config.Teams = {
@@ -4148,10 +4445,18 @@ Config.Ranked = {
 	QuickPlays = 10,
 	Heroes = 8,
 	Reset = 4,
+	-- Every tier pays (owner, 2026-11-30).
 	SeasonRewards = {
+		{ Tier = 1, Gems = 25 },
+		{ Tier = 2, Gems = 50 },
 		{ Tier = 3, Gems = 100 },
 		{ Tier = 4, Gems = 200 },
 		{ Tier = 5, Gems = 300 },
+		{ Tier = 6, Gems = 400 },
+		{ Tier = 7, Gems = 500 },
+		{ Tier = 8, Gems = 700 },
+		{ Tier = 9, Gems = 1000 },
+		{ Tier = 10, Gems = 1500 },
 	},
 }
 
@@ -4160,7 +4465,7 @@ Config.Ranked = {
 -- account and pass XP of the matches played in the next `Boost` seconds (free, at `BoostLevels`, so a new player
 -- reaches Ranked's level sooner), or gems (Config.Gems; owner, 2026-11-30): `FreeGems` on the free track, about a
 -- hundred in all, never a hero's price; `PremiumGems` on the premium track and `PremiumBigGems` at `BigLevels`, about
--- 700 in all, more than a hero's. The premium track opens later, for Robux.
+-- 700 in all, more than a hero's. The premium track is bought for each pass, for Robux (`Premium` on).
 -- A pass runs `Weeks` weeks, apart from the ranked season (Config.Season; owner, 2026-11-03): from a Friday at `Hour`
 -- o'clock Dutch time (summer time included) to the same hour `Weeks` weeks later, when the next begins. The first
 -- begins at the launch, on the Friday `Launch` ({ year, month, day }; nil until the date is known); before it runs a
@@ -4177,7 +4482,49 @@ Config.Pass = {
 	PremiumGems = 25,
 	PremiumBigGems = 50,
 	BigLevels = { 5, 10, 15, 25 },
-	Premium = false,
+	Premium = true,
+	-- What the pass sells for Robux (owner, 2026-12-03, priced as other games' passes): each a Developer Product
+	-- (`Product`, its icon Tools/ui_textures.py pass) for `Robux`, opening the pass's own track of the pass running when
+	-- `Premium` and raising its level by `Levels` (Shared.Pass.buy, GemService). On screen it is the "battle pass",
+	-- never "premium" (owner, 2026-12-03).
+	Products = {
+		Premium = { Robux = 599, Product = 3739075090, Premium = true, Levels = 0 },
+	},
+	-- Levels for Robux, bought by tapping a level not yet reached (owner, 2026-12-03, as Fortnite did): `SkipRobux`
+	-- each, `Skips[n]` the Developer Product of n levels, as a product's price cannot change with what he buys. The
+	-- bundle of the pass with ten levels (3739075205) is off sale.
+	SkipRobux = 99,
+	Skips = {
+		3739075154,
+		3739081363,
+		3739081387,
+		3739081419,
+		3739081445,
+		3739081467,
+		3739081487,
+		3739081506,
+		3739081538,
+		3739075178,
+		3739081611,
+		3739081630,
+		3739081653,
+		3739081671,
+		3739081700,
+		3739081719,
+		3739081739,
+		3739081760,
+		3739081776,
+		3739081827,
+		3739081847,
+		3739081866,
+		3739081887,
+		3739081908,
+		3739081919,
+		3739081936,
+		3739081951,
+		3739081973,
+		3739081985,
+	},
 	-- Every pass has two heroes on each track (owner, 2026-11-30), `Exclusive` ones (Config.Heroes): one early and one
 	-- at the last level, at `HeroLevels`, in order. `Heroes` names them by the pass's number as `Emotes` does, new
 	-- heroes every pass. One he already owns pays `HeroGems` instead.
@@ -4412,10 +4759,13 @@ Config.Mastery = {
 	Bonus = { Grade = "S-", Games = 2, Marks = 1 },
 }
 
--- The heroes' shop (design 12, Shared.HeroShop): a Featured hero that changes every `FeaturedDays` days and up to
--- `Daily` others that change every day, at midnight UTC.
+-- The heroes' shop (design 12, Shared.HeroShop): the `Featured` heroes take turns as its Featured hero, each for
+-- `FeaturedDays` days, and `Daily` others change every day, at midnight UTC: the Featured one not featured that day
+-- always among them (owner, 2026-12-03: Mortael and Brontar always in the shop, a new Featured every day), the other
+-- heroes for sale in turn.
 Config.HeroShop = {
-	FeaturedDays = 3,
+	Featured = { "Mortael", "Brontar" },
+	FeaturedDays = 1,
 	Daily = 4,
 }
 

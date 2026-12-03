@@ -100,7 +100,9 @@ print(if testing then "[DefendTheMaster] server started on the test ground" else
 -- The test ground starts at once with the player's own hero; a match first gives everyone his.
 if testing then
 	HeroService.release()
-	TestGround.minions(MinionService.spawnAt)
+	TestGround.minions(MinionService.spawnAt, function(root)
+		MinionService.damage(root, math.huge)
+	end)
 	return
 end
 -- The longest the match waits for all its heroes (players' and bots') to stand in the arena, should one never come.

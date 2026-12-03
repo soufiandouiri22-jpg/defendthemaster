@@ -1,12 +1,14 @@
--- The gem packs (Config.Gems.Packs): Roblox's ProcessReceipt for their Developer Products adds a pack's gems to the
--- buyer's data once and saves it. Every server takes receipts, a match's too: Roblox asks again on the next server the
--- player is on until one says it is granted. A purchase is paid out once, by its PurchaseId in the data's Purchases.
+-- The Robux purchases, Developer Products all: Roblox's ProcessReceipt adds a gem pack's gems (Config.Gems.Packs) or
+-- gives what a pass product buys (Config.Pass.Products and Skips, Shared.Pass.buy) to the buyer's data once and saves it. Every
+-- server takes receipts, a match's too: Roblox asks again on the next server the player is on until one says it is
+-- granted. A purchase is paid out once, by its PurchaseId in the data's Purchases.
 
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Pass = require(ReplicatedStorage.Shared.Pass)
 local ProfileService = require(script.Parent.ProfileService)
 local TraceService = require(script.Parent.TraceService)
 
@@ -42,14 +44,20 @@ end
 
 local function receipt(info: any): Enum.ProductPurchaseDecision
 	local pack = packOf(info.ProductId)
+	local offer = Pass.product(info.ProductId)
 	local player = Players:GetPlayerByUserId(info.PlayerId)
-	if not pack or not player or not ProfileService.await(player) then
+	if not (pack or offer) or not player or not ProfileService.await(player) then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 	local id = tostring(info.PurchaseId)
+	local back = 0
 	local paid = ProfileService.update(player, function(data)
 		if not data.Purchases[id] then
-			data.Gems += pack.Gems
+			if pack then
+				data.Gems += pack.Gems
+			else
+				back = Pass.buy(data, offer)
+			end
 			data.Purchases[id] = os.time()
 			forget(data.Purchases)
 		end
@@ -59,7 +67,11 @@ local function receipt(info: any): Enum.ProductPurchaseDecision
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 	ProfileService.save(player)
-	TraceService.mark("gems.bought", { gems = pack.Gems }, player)
+	if pack then
+		TraceService.mark("gems.bought", { gems = pack.Gems }, player)
+	else
+		TraceService.mark("pass.bought", { premium = offer.Premium, levels = offer.Levels, back = back }, player)
+	end
 	return Enum.ProductPurchaseDecision.PurchaseGranted
 end
 

@@ -57,21 +57,26 @@ local function claim(player: Player, level: any, track: any): Answer
 	if typeof(level) ~= "number" or level % 1 ~= 0 or level < 1 or level > Config.Pass.Levels then
 		return fail("Unknown reward.")
 	end
-	if track == "Premium" then
-		return fail("The premium pass is coming soon.")
+	if track ~= "Free" and track ~= "Premium" then
+		return fail("Unknown reward.")
 	end
 	return ProfileService.update(player, function(data): Answer
 		if Pass.refresh(data) then
 			return fail("A new pass has begun.")
 		end
+		local premium = track == "Premium"
+		local claimed = if premium then data.Pass.PremiumClaimed else data.Pass.Claimed
 		local key = tostring(level)
-		if data.Pass.Claimed[key] then
+		if premium and not data.Pass.Premium then
+			return fail("Buy the battle pass first.")
+		elseif claimed[key] then
 			return fail("Already claimed.")
 		elseif (Pass.level(data.Pass.Xp)) < level then
 			return fail("Reach level " .. level .. " first.")
 		end
-		data.Pass.Claimed[key] = true
-		Pass.grant(data, Pass.free(level, data.Pass.Number))
+		claimed[key] = true
+		local number = data.Pass.Number
+		Pass.grant(data, if premium then Pass.premium(level, number) else Pass.free(level, number))
 		return { ok = true }
 	end) or fail("Your data is still loading.")
 end
