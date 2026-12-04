@@ -235,8 +235,8 @@ Config.Wardens = {
 -- is gone. Its carrier lets the beast loose with `Key.Press` (`Release`): it bursts out of the ground beside him in
 -- `Rumble` seconds, flies `Leap` studs towards the enemy Master in `Flight` seconds, and `Wake` seconds after it landed
 -- charges him at `Speed` studs a second (turning `Turn` radians a second), through everything in its way. Its first
--- blow, a headbutt, strikes the Master for `Ram` of his most health once its head comes down on him (as its bite's);
--- then it bites him for
+-- blow, a headbutt in full flight, strikes the Master for `Ram` of his most health: it starts on the way and its head
+-- comes down on him (as its bite's) as it reaches him; then it bites him for
 -- `Hit` every `Every` seconds. It fights for its carrier's team with `Health`: the enemy heroes and the Master
 -- (MasterService) can strike it, its own cannot, and from its headbutt on it loses `Decay` of its health a second,
 -- so it falls soon after.
@@ -307,8 +307,9 @@ Config.Beast = {
 		ImageSize = Vector2.new(242, 483),
 		FadeScale = 0.85,
 	},
-	-- Its headbutt takes 40% of the Master's most health (owner, 2026-11-26), and with him striking back it lives about
-	-- 13 seconds after it, its bites of 250 taking some 7% more (owner, 2026-11-26). It slithers at him slowly enough
+	-- Its headbutt takes 30% of the Master's most health (owner, 2026-12-03; 40% since 2026-11-26), and with him
+	-- striking back it lives about 13 seconds after it, its bites of 250 taking some 7% more (owner, 2026-11-26). It
+	-- slithers at him slowly enough
 	-- for his team to catch it on its way, with twice the health it had (owner, 2026-11-27: 75 studs a second and 1600
 	-- were too fast and too weak, 22 too slow; 2026-11-29: 28 a touch too fast).
 	Release = {
@@ -319,7 +320,7 @@ Config.Beast = {
 		Speed = 26,
 		Turn = 3.5,
 		Health = 3200,
-		Ram = 0.4,
+		Ram = 0.3,
 		Hit = 250,
 		Every = 2.2,
 		Decay = 0.03,

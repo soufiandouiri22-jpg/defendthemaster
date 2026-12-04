@@ -151,6 +151,8 @@ type Beast = {
 	released: boolean,
 	master: Model?,
 	rammed: boolean,
+	-- Till when its headbutt's lunge carries it on.
+	lunging: number,
 	-- For the log: what it does now, why when it is held up, who struck it how often since it was last marked, what
 	-- and when that was, and since when it fights.
 	doing: string,
@@ -940,10 +942,12 @@ local function charge(b: Beast, dt: number, now: number)
 		b.sent = b.look
 		model:SetAttribute("Look", b.look)
 	end
-	-- Its head comes down on his front.
+	-- Its head comes down on his front. The headbutt starts on the way, as far off as it slithers while its head comes
+	-- down, and it slithers on meanwhile, so its head strikes him as it reaches him (owner, 2026-12-03: it stopped first).
 	local gap = HeroKit.flat(goal - b.centre).Magnitude - (BITE.Reach + (master:GetAttribute("Radius") or 3))
+	local reach = if b.rammed then 0 else RELEASE.Speed * BITE.Hit
 	local moving = false
-	if gap > 0 and now >= b.biting and math.abs(angle) <= CRAWL_ANGLE then
+	if gap > 0 and (now >= b.biting or now < b.lunging) and math.abs(angle) <= CRAWL_ANGLE then
 		b.centre += b.look * math.min(RELEASE.Speed * dt, gap)
 		moving = true
 		b.body.CFrame = CFrame.lookAt(b.centre, b.centre + b.look) + Vector3.new(0, HEIGHT / 2, 0)
@@ -958,11 +962,14 @@ local function charge(b: Beast, dt: number, now: number)
 		b.sentCentre = b.centre
 		model:SetAttribute("Moving", moving)
 	end
-	if gap <= 0 and now >= b.nextBite and math.abs(angle) <= FACING then
+	if gap <= reach and now >= b.nextBite and math.abs(angle) <= FACING then
 		local ram = not b.rammed
 		b.rammed = true
 		b.nextBite = now + RELEASE.Every
 		b.biting = now + BITE.Length
+		if ram then
+			b.lunging = now + BITE.Hit
+		end
 		model:SetAttribute("Look", b.look)
 		b.sent = b.look
 		local at = Workspace:GetServerTimeNow()
@@ -1244,6 +1251,7 @@ local function come(map: Instance, release: Release?)
 		sentCentre = land,
 		moving = false,
 		biting = 0,
+		lunging = 0,
 		recoil = nil,
 		front = front,
 		look = way,
