@@ -42,6 +42,7 @@ function DamageView.start()
 	gui.Name = "DamageView"
 	gui.ResetOnSpawn = false
 	gui.IgnoreGuiInset = true
+	gui.ScreenInsets = Enum.ScreenInsets.None
 	gui.DisplayOrder = 6
 	gui.Parent = player:WaitForChild("PlayerGui")
 	-- Each edge fades on its own: a CanvasGroup's GroupTransparency of 1 still draws its contents as a red haze.

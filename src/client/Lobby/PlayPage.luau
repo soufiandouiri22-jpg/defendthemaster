@@ -1,12 +1,15 @@
--- The menu's first page (design 10), round the hero on the podium: the player's card at the top left (his head, name,
--- account level with its XP, and his rank with its LP), his party under it (Lobby.Party: the leader with a crown and
--- three places to invite into), the season pass's card at the top right (its level and the last reward), and at the
--- bottom right the mode (Quick Play or Ranked, which opens as Ranks.unlocked says) over the PLAY button, which puts
--- the party in the queue (Net.Queue, server QueueService) and while it searches shows the time and cancels. Until the
--- player has chosen his hero it reads CHOOSE HERO and opens the welcome screen (Lobby.Welcome); while two of the party
--- play the same hero it reads SAME HERO and cannot be pressed, the line above it saying which. A member under another's
--- lead presses it to say he is ready (green then, and again to take it back); the leader's waits till all are.
+-- The menu's first page (design 10), round the hero on the podium, each corner its own (owner, 2026-12-07): the
+-- player's card at the top left (his head, name, account level with its XP, and his rank with its LP; on a phone under
+-- Roblox's own buttons) with LEAVE PARTY under it while he is in one (the pass has no card here: its tab says NEW when a reward waits, Lobby.Menu),
+-- the chat in the bottom left (Chat), the EMOTE button in the bottom middle, and in the bottom right the mode
+-- (Quick Play or Ranked, which opens as Ranks.unlocked says) over the PLAY button, which puts the party in the queue
+-- (Net.Queue, server QueueService) and while it searches shows the time and cancels. Until the player has chosen his
+-- hero it reads CHOOSE HERO and opens the welcome screen (Lobby.Welcome); while two of the party play the same hero it
+-- reads SAME HERO and cannot be pressed, the line above it saying which. A member under another's lead presses it to
+-- say he is ready (green then, and again to take it back); the leader's waits till all are. The party itself stands
+-- in the hall beside the player, its empty places with a "+" while he may invite (Lobby.Party, Lobby.Showcase).
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -15,7 +18,6 @@ local Account = require(ReplicatedStorage.Shared.Account)
 local Assets = require(ReplicatedStorage.Shared.Assets)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Lineup = require(ReplicatedStorage.Shared.Lineup)
-local Pass = require(ReplicatedStorage.Shared.Pass)
 local Profile = require(ReplicatedStorage.Shared.Profile)
 local Ranks = require(ReplicatedStorage.Shared.Ranks)
 local EmoteWheel = require(script.Parent.Parent.EmoteWheel)
@@ -31,29 +33,37 @@ local PlayPage = {}
 local C = UiStyle.Colors
 local W = Widgets.Colors
 local MODE_NAMES = { QuickPlay = "QUICK PLAY", Ranked = "RANKED" }
+-- The player's card: its left, its top under the tab bar, its size as drawn, and the share it is drawn at. Where the
+-- screen is drawn small (a phone) that top would reach under Roblox's own buttons in the top left, which no game can
+-- hide: the card then stands this many of the screen's pixels under them.
+local CARD_LEFT, CARDS_TOP = 40, Widgets.MenuBarBottom + 24
+local CARD_WIDTH, CARD_HEIGHT = 460, 150
+local CARD_SCALE = 1.1
+local TOPBAR_GAP = 10
 
-local function profileCard(page: Frame)
+-- Low and wide (owner, 2026-12-07): his head on the left; right of it his name, his level with its XP on one line,
+-- and his rank's emblem with the rank and its LP.
+local function profileCard(page: Frame): Frame
 	local player = Players.LocalPlayer
-	-- As wide as the party panel under it (Lobby.Party), so the two stand as one column.
 	local card, inner =
-		UiStyle.panel(page, UDim2.fromOffset(380, UiStyle.CardHeight), UDim2.new(0, 40, 0.5, UiStyle.SideTop))
-	UiStyle.shrink(card, UiStyle.SideScale)
-	Widgets.avatar(inner, player.UserId, 110, UDim2.fromOffset(16, 16))
-	local name = Widgets.label(inner, player.DisplayName, 36, C.Ink, "Left")
-	name.Size = UDim2.fromOffset(214, 44)
-	name.Position = UDim2.fromOffset(140, 18)
+		UiStyle.panel(page, UDim2.fromOffset(CARD_WIDTH, CARD_HEIGHT), UDim2.fromOffset(CARD_LEFT, CARDS_TOP))
+	UiStyle.shrink(card, CARD_SCALE)
+	Widgets.avatar(inner, player.UserId, 116, UDim2.fromOffset(12, 12))
+	local name = Widgets.label(inner, player.DisplayName, 34, C.Ink, "Left")
+	name.Size = UDim2.fromOffset(296, 40)
+	name.Position = UDim2.fromOffset(142, 6)
 	name.TextTruncate = Enum.TextTruncate.AtEnd
-	local level = Widgets.label(inner, "LEVEL 1", 26, W.Muted, "Left")
-	level.Size = UDim2.fromOffset(214, 30)
-	level.Position = UDim2.fromOffset(140, 64)
-	local xp = UiStyle.bar(inner, UDim2.fromOffset(204, 20), UDim2.fromOffset(140, 100), C.Xp, C.XpDark)
-	local badge = Widgets.badge(inner, 1, 80, UDim2.fromOffset(24, 140))
-	local rank = Widgets.label(inner, "RECRUIT IV", 30, C.Ink, "Left")
-	rank.Size = UDim2.fromOffset(240, 36)
-	rank.Position = UDim2.fromOffset(116, 146)
-	local lp = Widgets.label(inner, "0 LP", 36, C.Ink, "Left")
-	lp.Size = UDim2.fromOffset(240, 40)
-	lp.Position = UDim2.fromOffset(116, 182)
+	local level = Widgets.label(inner, "LEVEL 1", 22, W.Muted, "Left")
+	level.Size = UDim2.fromOffset(96, 24)
+	level.Position = UDim2.fromOffset(142, 46)
+	local xp = UiStyle.bar(inner, UDim2.fromOffset(196, 16), UDim2.fromOffset(240, 50), C.Xp, C.XpDark)
+	local badge = Widgets.badge(inner, 1, 52, UDim2.fromOffset(138, 78))
+	local rank = Widgets.label(inner, "RECRUIT IV", 24, C.Ink, "Left")
+	rank.Size = UDim2.fromOffset(240, 26)
+	rank.Position = UDim2.fromOffset(196, 80)
+	local lp = Widgets.label(inner, "0 LP", 24, C.Ink, "Left")
+	lp.Size = UDim2.fromOffset(240, 26)
+	lp.Position = UDim2.fromOffset(196, 104)
 
 	ProfileClient.watch(function(data)
 		local lvl, into, need = Account.level(data.Xp)
@@ -63,61 +73,60 @@ local function profileCard(page: Frame)
 			badge:SetAttribute("Tier", 1)
 			rank.Text = "UNRANKED"
 			lp.Text = "PLACEMENTS " .. data.Rank.Placements .. "/" .. Config.Ranked.Placements
-			lp.TextSize = 26
+			lp.TextSize = 20
 			return
 		end
-		lp.TextSize = 36
+		lp.TextSize = 24
 		local shown = player:GetAttribute("RankShown") or data.Rank.Tier
 		badge:SetAttribute("Tier", shown)
 		rank.Text = string.upper(Ranks.label(shown, if Ranks.divided(shown) then data.Rank.Division else nil))
 		lp.Text = data.Rank.Lp .. " LP"
 	end)
+	return card
 end
 
-local function passCard(page: Frame, api: any)
-	local outer, inner = Widgets.panel(
+-- Under the player's card while he is in a party: leaving it.
+local function leaveButton(page: Frame): GuiObject
+	local leave = Widgets.button(
 		page,
-		UDim2.fromOffset(330, 256),
-		-- In the column, level with the profile card.
-		UDim2.new(1, -36, 0.5, UiStyle.SideTop),
-		Vector2.new(1, 0),
-		Pass.name((Pass.current(Workspace:GetServerTimeNow()))),
-		32
+		"LEAVE PARTY",
+		"Cream",
+		UDim2.fromOffset(210, 54),
+		UDim2.fromOffset(CARD_LEFT, CARDS_TOP + CARD_HEIGHT * CARD_SCALE + 14),
+		nil,
+		24
 	)
-	UiStyle.shrink(outer, UiStyle.SideScale)
-	local level = Widgets.label(inner, "LEVEL 1", 26, C.Ink, "Left")
-	level.Size = UDim2.fromOffset(140, 30)
-	level.Position = UDim2.fromOffset(20, 104)
-	local bar = UiStyle.bar(inner, UDim2.fromOffset(120, 20), UDim2.fromOffset(20, 144), C.Xp, C.XpDark)
-	-- The free track's next reward waiting for him.
-	local box = UiStyle.frame(inner, UDim2.fromOffset(136, 170), UDim2.new(1, -16, 0, 60), Vector2.new(1, 0))
-	UiStyle.corner(box, 8)
-	UiStyle.gradient(box, Color3.fromRGB(96, 70, 44), Color3.fromRGB(52, 34, 20))
-	UiStyle.stroke(box, C.GoldDark, 2.5)
-	local show = Widgets.reward(box)
-	local click = Instance.new("TextButton")
-	click.Text = ""
-	click.BackgroundTransparency = 1
-	click.Size = UDim2.fromScale(1, 1)
-	click.ZIndex = 10
-	click.Parent = outer
-	Widgets.feel(click)
-	click.Activated:Connect(function()
-		api.go("Pass")
-	end)
-	ProfileClient.watch(function(data)
-		local lvl, into, need = Pass.level(data.Pass.Xp)
-		level.Text = "LEVEL " .. lvl
-		bar:set(if need > 0 then into / need else 1)
-		local waiting = math.min(Config.Pass.Levels, lvl + 1)
-		for l = 1, lvl do
-			if not data.Pass.Claimed[tostring(l)] then
-				waiting = l
-				break
-			end
+	leave.Name = "LeaveParty"
+	leave.Activated:Connect(Party.leave)
+	local function refresh()
+		leave.Visible = Party.together()
+	end
+	Party.onChanged(refresh)
+	refresh()
+	return leave
+end
+
+-- The card and LEAVE PARTY under it, down out from under Roblox's buttons where they would reach under them.
+local function clearTopbar(page: Frame, card: Frame, leave: GuiObject)
+	local gui = page:FindFirstAncestorOfClass("ScreenGui")
+	if not gui then
+		return
+	end
+	local function place()
+		local scale = card.AbsoluteSize.X / (CARD_WIDTH * CARD_SCALE)
+		if scale <= 0 then
+			return
 		end
-		show(Pass.free(waiting))
-	end)
+		local top = gui.AbsolutePosition.Y + GuiService:GetGuiInset().Y
+		local under = (GuiService.TopbarInset.Max.Y + TOPBAR_GAP - top) / scale
+		local y = math.max(CARDS_TOP, math.ceil(under))
+		card.Position = UDim2.fromOffset(CARD_LEFT, y)
+		leave.Position = UDim2.fromOffset(CARD_LEFT, y + CARD_HEIGHT * CARD_SCALE + 14)
+	end
+	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(place)
+	gui:GetPropertyChangedSignal("AbsolutePosition"):Connect(place)
+	card:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+	place()
 end
 
 local function playArea(page: Frame, api: any)
@@ -193,20 +202,29 @@ local function playArea(page: Frame, api: any)
 		return Lineup.clash(heroes)
 	end
 
+	-- "Delayed": a leaver's delay before the party's search (Shared.Leavers), cancelled as a search; "Reconnect": his
+	-- match still runs without him, and he can go back to it (QueueService).
 	local function refresh()
-		local searching = state.state == "Searching" or state.state == "Found" or state.state == "Teleporting"
+		local searching = state.state == "Searching"
+			or state.state == "Delayed"
+			or state.state == "Found"
+			or state.state == "Teleporting"
 		local leader = Party.isLeader()
-		modeText.Text = MODE_NAMES[if searching then state.mode else mode]
+		modeText.Text = MODE_NAMES[if searching and state.mode then state.mode else mode]
 		for _, arrow in arrows do
-			arrow.Visible = not searching and leader
+			arrow.Visible = not searching and leader and state.state ~= "Reconnect"
 		end
-		if not searching and heroless() then
+		if state.state == "Reconnect" then
+			playText.Text = "RECONNECT"
+			Widgets.enable(play, true, "Green")
+			Widgets.paint(play, "Green")
+		elseif not searching and heroless() then
 			playText.Text = "CHOOSE HERO"
 			Widgets.enable(play, true, "Gold")
 		elseif not searching and clash() then
 			playText.Text = "SAME HERO"
 			Widgets.enable(play, false, "Gold")
-		elseif state.state == "Searching" then
+		elseif state.state == "Searching" or state.state == "Delayed" then
 			playText.Text = "CANCEL"
 			Widgets.enable(play, leader, "Blue")
 		elseif state.state == "Found" or state.state == "Teleporting" then
@@ -251,10 +269,14 @@ local function playArea(page: Frame, api: any)
 			return
 		end
 		pressed = os.clock()
-		if state.state ~= "Searching" and heroless() then
-			api.welcome()
-		elseif state.state == "Searching" then
+		if state.state == "Reconnect" then
+			queue:FireServer("Reconnect")
+			state = { state = "Teleporting" }
+			refresh()
+		elseif state.state == "Searching" or state.state == "Delayed" then
 			queue:FireServer("Cancel")
+		elseif heroless() then
+			api.welcome()
 		elseif not Party.isLeader() then
 			Party.setReady(not Party.ready())
 			UiSound.play("Pick", 0.6)
@@ -291,6 +313,11 @@ local function playArea(page: Frame, api: any)
 		if state.state == "Searching" then
 			local waited = Workspace:GetServerTimeNow() - (state.since or 0)
 			status.Text = "SEARCHING  " .. UiStyle.clock(waited)
+		elseif state.state == "Delayed" then
+			local left = math.max(0, (state.untilAt or 0) - Workspace:GetServerTimeNow())
+			status.Text = "LEFT MATCHES: SEARCH STARTS IN " .. UiStyle.clock(left)
+		elseif state.state == "Reconnect" then
+			status.Text = "YOUR MATCH IS STILL ON"
 		elseif state.state == "Found" or state.state == "Teleporting" then
 			status.Text = "JOINING THE MATCH..."
 		else
@@ -381,14 +408,16 @@ local function emoteButton(page: Frame)
 end
 
 function PlayPage.build(page: Frame, api: any)
-	-- The player's card with his party under it, the two in the middle of the room under the tab bar; the pass card
-	-- level with the player's card.
-	local column = Widgets.middle(page, 904)
-	profileCard(column)
-	Party.build(column, api)
-	passCard(column, api)
+	Party.start(api)
+	clearTopbar(page, profileCard(page), leaveButton(page))
 	playArea(page, api)
 	emoteButton(page)
+	-- The party's empty places show in the hall only on this page, the menu up (not on the welcome screen or in a
+	-- transformation), and only while the player may invite.
+	local pages = page.Parent :: GuiObject
+	Widgets.every(page, 0.1, function()
+		Showcase.invites(page.Visible and pages.Visible and Party.canInvite())
+	end)
 	return nil
 end
 

@@ -90,6 +90,7 @@ local function flash()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "RuneGateFlash"
 	gui.IgnoreGuiInset = true
+	gui.ScreenInsets = Enum.ScreenInsets.None
 	gui.DisplayOrder = 50
 	local cover = Instance.new("Frame")
 	cover.Size = UDim2.fromScale(1, 1)

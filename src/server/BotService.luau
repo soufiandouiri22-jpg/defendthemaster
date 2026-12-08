@@ -14,7 +14,8 @@
 -- when it can buy its next item or has no potion left; low on health and out of a fight with a hero it goes back to heal on
 -- its spawn pad, by the armory for a potion when it has none. It comes back on a
 -- spawn pad after it dies. It plays the hero the draft picked for its place (BotService.start), and a bot that takes over
--- from a player who left plays his hero.
+-- from a player who left plays his hero on from where he stood, with all it carried (CARRIED), and gives it back to him
+-- should he come back (takeBack).
 
 local CollectionService = game:GetService("CollectionService")
 local PathfindingService = game:GetService("PathfindingService")
@@ -31,6 +32,7 @@ local Leveling = require(ReplicatedStorage.Shared.Leveling)
 local Actors = require(script.Parent.Actors)
 local BeastService = require(script.Parent.BeastService)
 local CombatService = require(script.Parent.CombatService)
+local DraftService = require(script.Parent.DraftService)
 local Economy = require(script.Parent.Economy)
 local HeroService = require(script.Parent.HeroService)
 local MatchService = require(script.Parent.MatchService)
@@ -120,6 +122,9 @@ type Bot = {
 	watchKey: string,
 	flips: { { at: number, key: string } },
 	oddAt: { [string]: number },
+	-- The player it plays on for (heirs), and where its hero first comes in with what share of its health.
+	replaces: number?,
+	arrive: { at: CFrame, health: number }?,
 }
 
 -- An attack under way that follows its target till it strikes or lets go (Bot.aiming): `speed` of what it shoots,
@@ -148,6 +153,38 @@ local PAD_NEAR, PAD_FIGHT, PREY_SLACK = 3, 12, 8
 local made = 0
 -- Per team the heroes still to be played by its next bots.
 local waiting: { [string]: { string } } = {}
+-- What a hero carries through the match (his gold, level, points, ranks, items and score), which the bot that plays
+-- on for a player who left takes over, and gives back to him should he come back, as League of Legends' champion
+-- waits for its player (Docs/League_Reference.md).
+local CARRIED = {
+	"Coins",
+	"Level",
+	"Xp",
+	"Points",
+	"Kills",
+	"Deaths",
+	"Assists",
+	"HeroDamage",
+	"MasterDamage",
+	"Boosts",
+	"KillsSinceDeath",
+	"DeathsSinceKill",
+	"DeathStreak",
+	"LastDeath",
+}
+for _, key in Config.Progress.Upgrades do
+	table.insert(CARRIED, "Rank" .. key)
+end
+for i = 1, Config.Shop.Slots do
+	table.insert(CARRIED, "Item" .. i)
+	table.insert(CARRIED, "Count" .. i)
+end
+-- Per team the players who left, newest first, for its next bots to play on for: who, his hero, what it carried, and
+-- where it stood with what share of its health (nil when it was dead).
+type Heir = { userId: number, hero: string, state: { [string]: any }, at: CFrame?, health: number? }
+local heirs: { [string]: { Heir } } = {}
+-- Players who came back and wait for the bot playing them to be alive to take over from it; not counted yet.
+local pending: { [Player]: boolean } = {}
 local walls = RaycastParams.new()
 walls.FilterType = Enum.RaycastFilterType.Exclude
 -- Per team the middle of its Master's zone, which its wardens shoot into (Config.Wardens), and whether the other
@@ -1596,6 +1633,12 @@ local function spawnHero(b: Bot)
 		return
 	end
 	character:PivotTo(HeroService.pad(b.team))
+	local arrive = b.arrive
+	if arrive then
+		b.arrive = nil
+		character:PivotTo(arrive.at)
+		humanoid.Health = math.max(1, humanoid.MaxHealth * arrive.health)
+	end
 	character.Parent = Workspace
 	root:SetNetworkOwner(nil)
 	b.character, b.humanoid, b.root = character, humanoid, root
@@ -1620,6 +1663,10 @@ local function addBot(team: string)
 	local actor = Instance.new("Configuration")
 	actor.Name = string.format("%s bot %d", team, made)
 	actor:SetAttribute("Team", team)
+	local heir = heirs[team] and table.remove(heirs[team], 1)
+	for key, value in if heir then heir.state else {} do
+		actor:SetAttribute(key, value)
+	end
 	ProgressService.join(actor)
 	Economy.join(actor)
 	actor.Parent = folder
@@ -1638,7 +1685,10 @@ local function addBot(team: string)
 		end
 	end
 	local queued = waiting[team]
-	local hero = if queued and #queued > 0 then table.remove(queued, 1) :: string else SETTINGS.Hero
+	local hero = if heir
+		then heir.hero
+		elseif queued and #queued > 0 then table.remove(queued, 1) :: string
+		else SETTINGS.Hero
 	if not Config.Heroes[hero] then
 		hero = SETTINGS.Hero
 	end
@@ -1680,6 +1730,8 @@ local function addBot(team: string)
 		watchKey = "",
 		flips = {},
 		oddAt = {},
+		replaces = if heir then heir.userId else nil,
+		arrive = if heir and heir.at and heir.health then { at = heir.at, health = heir.health } else nil,
 	}
 	table.insert(bots, b)
 	task.spawn(spawnHero, b)
@@ -1701,12 +1753,12 @@ local function removeBot(b: Bot)
 end
 
 -- Every team has TeamSize heroes: as many bots as it lacks players (by their "Team", MatchSetup). A player who leaves
--- is played on by a new bot.
+-- is played on by a new bot (heirs).
 local function balance()
 	for _, team in Config.TeamOrder do
 		local players = 0
 		for _, player in Players:GetPlayers() do
-			if player:GetAttribute("Team") == team then
+			if player:GetAttribute("Team") == team and not pending[player] then
 				players += 1
 			end
 		end
@@ -1724,6 +1776,60 @@ local function balance()
 			removeBot(mine[i])
 		end
 	end
+end
+
+-- A player who comes into the match takes over from a bot of his team: the one playing on for him since he left
+-- (heirs), else one playing no one, else any. He gets its hero with all it carries, where it stands with its share of
+-- health; while it is dead he waits for it to come back, as League's reconnecting player waits out his death.
+local function takeBack(player: Player)
+	local team = player:GetAttribute("Team")
+	if typeof(team) ~= "string" then
+		return
+	end
+	local b: Bot? = nil
+	local mine: Bot? = nil
+	-- One who left before the bots came out finds his place's hero with a bot playing no one.
+	local picked = DraftService.heroOf(player)
+	while player.Parent do
+		local free, any = nil, nil
+		mine = nil
+		for _, other in bots do
+			if other.team == team then
+				if other.replaces == player.UserId then
+					mine = other
+				elseif not other.replaces and (not free or other.hero == picked) then
+					free = other
+				end
+				any = other
+			end
+		end
+		b = mine or free or any
+		if not b then
+			break
+		end
+		pending[player] = true
+		while player.Parent and b.active and not alive(b) do
+			task.wait(0.25)
+		end
+		if b.active then
+			break
+		end
+	end
+	pending[player] = nil
+	if not player.Parent or not b or not b.active then
+		balance()
+		return
+	end
+	for _, key in CARRIED do
+		player:SetAttribute(key, b.actor:GetAttribute(key))
+	end
+	local humanoid = b.humanoid :: Humanoid
+	HeroService.arrive(player, (b.character :: Model):GetPivot(), humanoid.Health / math.max(humanoid.MaxHealth, 1))
+	TraceService.mark("leaver.takeback", { hero = b.hero, team = team, own = b == mine }, player)
+	local hero = b.hero
+	removeBot(b)
+	player:SetAttribute("Hero", hero)
+	balance()
 end
 
 export type Layout = {
@@ -1776,14 +1882,32 @@ function BotService.start(layout: Layout, heroes: { [string]: { string } }?)
 		end
 	end
 
-	Players.PlayerAdded:Connect(function()
-		task.defer(balance)
+	Players.PlayerAdded:Connect(function(player)
+		task.defer(takeBack, player)
 	end)
 	Players.PlayerRemoving:Connect(function(player)
+		pending[player] = nil
 		local team, hero = player:GetAttribute("Team"), player:GetAttribute("Hero")
 		if typeof(team) == "string" and typeof(hero) == "string" then
-			waiting[team] = waiting[team] or {}
-			table.insert(waiting[team], 1, hero)
+			local state = {}
+			for _, key in CARRIED do
+				state[key] = player:GetAttribute(key)
+			end
+			local character = player.Character
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			local standing = character ~= nil
+				and humanoid ~= nil
+				and humanoid.Health > 0
+				and humanoid.MaxHealth > 0
+				and character:GetAttribute("Hero") ~= nil
+			heirs[team] = heirs[team] or {}
+			table.insert(heirs[team], 1, {
+				userId = player.UserId,
+				hero = hero,
+				state = state,
+				at = if standing then (character :: Model):GetPivot() else nil,
+				health = if standing then (humanoid :: Humanoid).Health / (humanoid :: Humanoid).MaxHealth else nil,
+			})
 		end
 		task.defer(balance)
 	end)

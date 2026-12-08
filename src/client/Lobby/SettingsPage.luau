@@ -1,6 +1,7 @@
 -- The settings (design 17, Preferences) over the whole screen: the SETTINGS ribbon with a close button, the five
--- sections on the left (Audio: the volumes and the menu's music; Controls: the mouse's speed and the keys; Graphics:
--- the shadows; Interface: the damage numbers; Credits: who made the heroes' outfits and the music) and
+-- sections on the left (Audio: the volumes and the menu's music; Controls: the mouse's speed and the keys, or by touch
+-- the camera's speed, the aim help, the joystick, the HUD editor (TouchLayout.editor) and the touch controls; Graphics:
+-- the shadows; Interface: the damage numbers and the chat; Credits: who made the heroes' outfits and the music) and
 -- the chosen one on the right, with RESET TO DEFAULT and SAVE under it.
 -- Every change is heard and seen at once (Preferences.preview); SAVE keeps it in the profile (MenuService's Settings),
 -- closing without saving goes back to what was saved.
@@ -9,6 +10,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Profile = require(ReplicatedStorage.Shared.Profile)
 local Preferences = require(script.Parent.Parent.Preferences)
+local Touch = require(script.Parent.Parent.Touch)
+local TouchLayout = require(script.Parent.Parent.TouchLayout)
 local UiSound = require(script.Parent.Parent.UiSound)
 local UiStyle = require(script.Parent.Parent.UiStyle)
 local Widgets = require(script.Parent.Parent.Widgets)
@@ -24,7 +27,7 @@ local VOLUMES = {
 	{ "Effects", "SOUND EFFECTS" },
 	{ "Interface", "INTERFACE" },
 }
--- The keys of a match (HeroControls, AbilityBar, ItemBar, Shop, Scoreboard).
+-- The keys of a match (HeroControls, AbilityBar, ItemBar, Shop, Scoreboard, Chat).
 local KEYS = {
 	{ "MOVE", "W A S D" },
 	{ "BASIC ATTACK", "LEFT CLICK" },
@@ -36,6 +39,30 @@ local KEYS = {
 	{ "HEALTH POTION", "Q" },
 	{ "ARMORY", "B  /  HOLD F" },
 	{ "SCOREBOARD", "HOLD TAB" },
+	{ "CHAT", "ENTER" },
+}
+-- The same by touch (TouchHud).
+local TOUCH_KEYS = {
+	{ "MOVE", "LEFT THUMB" },
+	{ "TURN THE CAMERA", "DRAG THE SCREEN" },
+	{ "BASIC ATTACK", "HOLD ATTACK" },
+	{ "ABILITY", "TAP, OR HOLD TO AIM" },
+	{ "CANCEL AN ABILITY", "LET GO ON X" },
+	{ "RAISE AN ABILITY", "TAP +" },
+	{ "HEALTH POTION", "POTION" },
+	{ "ARMORY", "TAP YOUR GOLD" },
+	{ "SCOREBOARD", "TROPHY" },
+	{ "CHAT", "BUBBLE" },
+}
+-- What the touch choices (Profile.CHOICES) are called on their buttons.
+local CHOICE_NAMES = {
+	Auto = "AUTO",
+	Crosshair = "CROSSHAIR",
+	Closest = "CLOSEST",
+	LowestShare = "LOWEST HP %",
+	LowestHealth = "LOWEST HP",
+	Floating = "FLOATING",
+	Fixed = "FIXED",
 }
 -- The Marketplace creators of what each hero and the Masters wear (their `Look` in Config), with the designer named
 -- where the item's description gives one; keep it in step with the looks.
@@ -201,6 +228,55 @@ local function toggleRow(
 	return { set = set }
 end
 
+-- A row of buttons for the setting `key`, one for each of its choices (Profile.CHOICES), the chosen one gold.
+local function choiceRow(
+	parent: Instance,
+	key: string,
+	text: string,
+	order: number,
+	values: any,
+	changed: () -> ()
+): Control
+	local row = heading(parent, text, order, 116)
+	local choices = Profile.CHOICES[key]
+	-- In from both sides as the sliders are, so the buttons' edges keep inside the scrolling section.
+	local strip = UiStyle.frame(row, UDim2.new(1, -8, 0, 70), UDim2.fromOffset(4, 42))
+	strip.BackgroundTransparency = 1
+	Widgets.list(strip, "Horizontal", 12)
+	local buttons: { [string]: TextButton } = {}
+	local function paint()
+		for choice, b in buttons do
+			Widgets.paint(b, if values[key] == choice then "Gold" else "Dark")
+		end
+	end
+	for i, choice in choices do
+		local width = 1 / #choices
+		local b = Widgets.button(
+			strip,
+			CHOICE_NAMES[choice] or string.upper(choice),
+			"Dark",
+			UDim2.new(width, -12 * (#choices - 1) / #choices, 1, 0),
+			nil,
+			nil,
+			26
+		)
+		b.LayoutOrder = i
+		buttons[choice] = b
+		b.Activated:Connect(function()
+			UiSound.play("Tab", 0.6)
+			values[key] = choice
+			paint()
+			changed()
+		end)
+	end
+	paint()
+	return {
+		set = function()
+			paint()
+		end,
+	}
+end
+
 local function note(parent: Instance, text: string, order: number)
 	local label = Widgets.label(parent, text, 24, W.Muted, "Left")
 	label.Size = UDim2.new(1, 0, 0, 60)
@@ -307,28 +383,73 @@ function SettingsPage.open(gui: Instance, api: any)
 	-- The credit the menu music's licence (CC BY 4.0) asks for.
 	note(pages.Audio, 'Menu music: "Ancient God" by Gary Boudreaux, licensed under CC BY 4.0.', 12)
 
-	controls.Sensitivity = sliderRow(
-		pages.Controls,
-		"Sensitivity",
-		"MOUSE SENSITIVITY",
-		-2,
-		values,
-		changed,
-		function(v)
-			return string.format("%.2fx", Preferences.sensitivity(v))
-		end
-	)
-	rule(pages.Controls, -1)
-	for i, key in KEYS do
+	local touch = Touch.on()
+	if touch then
+		controls.TouchSensitivity = sliderRow(
+			pages.Controls,
+			"TouchSensitivity",
+			"TOUCH CAMERA SPEED",
+			-20,
+			values,
+			changed,
+			function(v)
+				return string.format("%.2fx", Preferences.touchSensitivity(v))
+			end
+		)
+		controls.TapAim = choiceRow(pages.Controls, "TapAim", "TAP AIMING", -19, values, changed)
+		note(
+			pages.Controls,
+			"Auto: a tapped ability goes at the best foe in front of you. Crosshair: it goes where you aim, "
+				.. "the camera slowing a little over a foe.",
+			-18
+		)
+		controls.Target = choiceRow(pages.Controls, "Target", "AUTO AIM PICKS", -17, values, changed)
+		controls.Joystick = choiceRow(pages.Controls, "Joystick", "JOYSTICK", -16, values, changed)
+		note(pages.Controls, "Floating: it comes where your thumb lands. Fixed: it stays where the HUD has it.", -15)
+		local editRow = heading(pages.Controls, "TOUCH BUTTONS", -14, 116)
+		local edit = Widgets.button(
+			editRow,
+			"EDIT TOUCH HUD",
+			"Blue",
+			UDim2.fromOffset(360, 70),
+			UDim2.fromOffset(4, 42),
+			nil,
+			28
+		)
+		edit.Activated:Connect(function()
+			UiSound.play("Pick", 0.8)
+			TouchLayout.editor(values.TouchLayout, values.TouchEdge, function(layout, edge)
+				values.TouchLayout, values.TouchEdge = layout, edge
+				changed()
+			end)
+		end)
+		rule(pages.Controls, -13)
+	else
+		controls.Sensitivity = sliderRow(
+			pages.Controls,
+			"Sensitivity",
+			"MOUSE SENSITIVITY",
+			-2,
+			values,
+			changed,
+			function(v)
+				return string.format("%.2fx", Preferences.sensitivity(v))
+			end
+		)
+		rule(pages.Controls, -1)
+	end
+	for i, key in if touch then TOUCH_KEYS else KEYS do
 		local row = UiStyle.frame(pages.Controls, UDim2.new(1, 0, 0, 52))
 		row.LayoutOrder = i
 		row.BackgroundTransparency = if i % 2 == 0 then 1 else 0.6
 		row.BackgroundColor3 = W.Stripe
 		UiStyle.corner(row, 6)
 		local action = Widgets.label(row, key[1], 28, C.Ink, "Left")
-		action.Size = UDim2.new(0.55, -16, 1, 0)
+		local boxShare = if touch then 0.5 else 0.4
+		action.Size = UDim2.new(0.95 - boxShare, -16, 1, 0)
 		action.Position = UDim2.fromOffset(16, 0)
-		local keyBox = Widgets.dark(row, UDim2.new(0.4, 0, 0, 40), UDim2.new(1, -8, 0.5, 0), Vector2.new(1, 0.5), 8)
+		local keyBox =
+			Widgets.dark(row, UDim2.new(boxShare, 0, 0, 40), UDim2.new(1, -8, 0.5, 0), Vector2.new(1, 0.5), 8)
 		Widgets.label(keyBox, key[2], 24, C.Cream)
 	end
 
@@ -337,6 +458,22 @@ function SettingsPage.open(gui: Instance, api: any)
 
 	controls.DamageNumbers = toggleRow(pages.Interface, "DamageNumbers", "DAMAGE NUMBERS", 1, values, changed)
 	note(pages.Interface, "The numbers that rise from what your hero hits in a match.", 2)
+	rule(pages.Interface, 3)
+	controls.Chat = toggleRow(pages.Interface, "Chat", "CHAT", 4, values, changed)
+	note(
+		pages.Interface,
+		Touch.either(
+			"The chat in the bottom left, opened with Enter.",
+			"The chat, opened with its bubble in a match and with a tap in the lobby."
+		),
+		5
+	)
+	controls.AllChat = toggleRow(pages.Interface, "AllChat", "ALL CHAT", 6, values, changed)
+	note(
+		pages.Interface,
+		"Messages from everyone in a match and in the lobby. Off, you only chat with your team or party.",
+		7
+	)
 
 	local order = 0
 	local function nextOrder(): number

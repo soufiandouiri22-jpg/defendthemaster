@@ -6,6 +6,7 @@
 -- and "TestTeam" "Red").
 -- Someone who comes into the match place on his own once the lobby exists is sent there.
 
+local DataStoreService = game:GetService("DataStoreService")
 local MemoryStoreService = game:GetService("MemoryStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -21,11 +22,16 @@ local TraceService = require(script.Parent.TraceService)
 
 local MatchSetup = {}
 
+MatchSetup.VERDICTS = "MatchVerdicts"
+
 export type Record = {
 	mode: string,
 	teams: { [string]: { number } },
 	parties: { { number } }?,
 	seed: number?,
+	-- The server's access code, which its players keep in their data while it runs (Profile.Data.Match), so one who
+	-- left can come back (QueueService's Reconnect).
+	code: string?,
 }
 
 export type Slot = {
@@ -38,6 +44,8 @@ export type Slot = {
 }
 
 local record: Record? = nil
+local over = false
+local RECORD_LIFE, RECORD_RENEW = 120, 30
 local teamOf: { [number]: string } = {}
 local mode = "QuickPlay"
 local ownSeed = Random.new():NextInteger(1, 2 ^ 30)
@@ -63,6 +71,15 @@ local function admit(player: Player)
 			return
 		end
 		player:SetAttribute("Team", team)
+		local code = (record :: Record).code
+		if code and not over then
+			ProfileService.await(player)
+			if not over then
+				ProfileService.update(player, function(data)
+					data.Match = { Id = game.PrivateServerId, Code = code, At = os.time() }
+				end)
+			end
+		end
 	elseif Places.canTeleport() then
 		pcall(TeleportService.TeleportAsync, TeleportService, Config.Places.Lobby :: number, { player })
 	else
@@ -87,6 +104,30 @@ function MatchSetup.queued(): boolean
 	return record ~= nil
 end
 
+-- The match is over: its verdict is kept for good in the DataStore VERDICTS, "Played", so the strikes of those who
+-- left it stand (QueueService); a match that never got here (its server went down, or everyone left it) has none, and
+-- leaving it does not count, as in League of Legends. Then its record goes, so nobody who left is offered to come
+-- back to it.
+function MatchSetup.finished()
+	if not record or over then
+		return
+	end
+	over = true
+	task.spawn(function()
+		local verdicts = DataStoreService:GetDataStore(MatchSetup.VERDICTS)
+		for attempt = 1, 3 do
+			if pcall(verdicts.SetAsync, verdicts, game.PrivateServerId, "Played") then
+				break
+			end
+			task.wait(attempt)
+		end
+		-- After a renewal that may be under way.
+		task.wait(3)
+		local map = MemoryStoreService:GetHashMap("Matches")
+		pcall(map.RemoveAsync, map, game.PrivateServerId)
+	end)
+end
+
 -- The party `userId` came with (all its members' ids), or just him.
 function MatchSetup.partyOf(userId: number): { number }
 	for _, party in record and record.parties or {} do
@@ -108,6 +149,15 @@ function MatchSetup.start()
 		})
 	end
 	if record then
+		-- The record lives only as long as this server keeps it alive, so a server that went down offers nobody to
+		-- come back to it (QueueService's Reconnect).
+		task.spawn(function()
+			local map = MemoryStoreService:GetHashMap("Matches")
+			while record and not over do
+				pcall(map.SetAsync, map, game.PrivateServerId, record, RECORD_LIFE)
+				task.wait(RECORD_RENEW)
+			end
+		end)
 		mode = record.mode
 		for team, ids in record.teams do
 			for _, id in ids do

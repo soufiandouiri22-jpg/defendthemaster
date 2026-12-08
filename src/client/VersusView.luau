@@ -19,7 +19,6 @@ local ReplicatedFirst = game:GetService("ReplicatedFirst")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
-local TextChatService = game:GetService("TextChatService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -27,6 +26,7 @@ local Lineup = require(ReplicatedStorage.Shared.Lineup)
 local Loading = require(ReplicatedFirst:WaitForChild("Loading"))
 local Ranks = require(ReplicatedStorage.Shared.Ranks)
 local Trace = require(ReplicatedFirst:WaitForChild("Trace"))
+local Chat = require(script.Parent.Chat)
 local EmoteSong = require(script.Parent.EmoteSong)
 local HeroCamera = require(script.Parent.HeroCamera)
 local Music = require(script.Parent.Music)
@@ -507,6 +507,7 @@ end
 -- Builds the screen; returns its gui and its cards by team and place.
 local function build(): (ScreenGui, { [string]: Card })
 	local gui = UiStyle.screen("Versus", player:WaitForChild("PlayerGui"), 1001)
+	gui.ScreenInsets = Enum.ScreenInsets.None
 	-- Its cards sound on the mouse and a click also with the match's loading screen still up under them (Widgets.feel).
 	gui:SetAttribute("OverLoading", true)
 	local back = Instance.new("ImageLabel")
@@ -660,24 +661,6 @@ local function waiting(cards: { [string]: Card }): string?
 	return `WAITING FOR PLAYERS  {ready}/{total}`
 end
 
--- Hides Roblox's chat while the screen is up: its window lies over the top left card and takes its clicks. Returns
--- what brings it back as it was.
-local function hideChat(): () -> ()
-	local parts: { Instance } = {}
-	for _, class in { "ChatWindowConfiguration", "ChatInputBarConfiguration" } do
-		local part = TextChatService:FindFirstChildOfClass(class)
-		if part and (part :: any).Enabled then
-			(part :: any).Enabled = false
-			table.insert(parts, part)
-		end
-	end
-	return function()
-		for _, part in parts do
-			(part :: any).Enabled = true
-		end
-	end
-end
-
 -- The heroes standing in the arena.
 local function heroesIn(): { Instance }
 	local heroes: { Instance } = {}
@@ -806,7 +789,8 @@ function VersusView.start(release: () -> (), waitReady: () -> ())
 	end
 	Loading.unshield()
 	Trace.mark("versus.shown", { after = math.floor((os.clock() - started) * 100) / 100 })
-	local showChat = hideChat()
+	-- The chat would lie over the bottom left card.
+	local showChat = Chat.hold()
 	local frame = RunService.RenderStepped:Connect(function()
 		for _, card in cards do
 			update(card)
@@ -885,10 +869,15 @@ function VersusView.travel()
 	local queue = ReplicatedStorage:WaitForChild("Net"):WaitForChild("Queue") :: RemoteEvent
 	local current: ScreenGui? = nil
 	local glinting: RBXScriptConnection? = nil
+	local showChat: (() -> ())? = nil
 	local function drop()
 		local gui = current
 		current = nil
 		sentAlong = nil
+		if showChat then
+			showChat()
+			showChat = nil
+		end
 		if glinting then
 			glinting:Disconnect()
 			glinting = nil
@@ -922,6 +911,7 @@ function VersusView.travel()
 			end
 			gui.Enabled = true
 			show(gui, cards)
+			showChat = showChat or Chat.hold()
 			Trace.mark("versus.travel.shown")
 			Music.stop(1)
 			EmoteSong.silence(true, 1)

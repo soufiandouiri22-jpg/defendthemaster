@@ -4,6 +4,10 @@
 -- (ProgressService), health and XP (Shared.Leveling), with the boost over it: which comes next and when, and what it
 -- does and how long it lasts, and the beast's key who has it; at the bottom right the round minimap with every hero,
 -- minion, throne, the boost and the beast's key waiting to be taken on it, over the coin counter.
+-- By touch the bottom corners are the thumbs' (TouchHud): the minimap stands in the top left under the top's bars with
+-- the pills under it, and what is his own in the bottom middle between the thumbs (Hud.dock): his portrait with his
+-- level on it, health and XP in a slim bar over his bag, the coins left of it (a tap opens the armory) and the next item
+-- to buy right of it; no kills there (the scoreboard has them).
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -18,6 +22,7 @@ local Boosts = require(ReplicatedStorage.Shared.Boosts)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Leveling = require(ReplicatedStorage.Shared.Leveling)
 local Side = require(script.Parent.Side)
+local Touch = require(script.Parent.Touch)
 local UiSound = require(script.Parent.UiSound)
 local UiStyle = require(script.Parent.UiStyle)
 local Vanish = require(script.Parent.Vanish)
@@ -26,6 +31,8 @@ local Hud = {}
 
 local C = UiStyle.Colors
 local player = Players.LocalPlayer
+local touch = Touch.on()
+local coinsPill: Frame? = nil
 
 -- The minimap (Assets.HudMinimap) shows the arena and its stands: this many studs from the centre to its rim.
 local MAP_REACH = Config.Arena.Radius + 36
@@ -33,6 +40,16 @@ local MAP_SIZE = 270
 local MAP_RING = 9
 -- The bottom left's panel, drawn at UiStyle.BottomScale, this far in from the screen's corner.
 local PANEL_WIDTH, PANEL_HEIGHT, PANEL_IN, PANEL_UP = 560, 178, 24, 22
+-- By touch: how far down the minimap starts (under the top's bars), its share of its size, and the gap under it.
+local TOUCH_TOP, TOUCH_MAP, TOUCH_GAP = 178, 0.8, 14
+-- By touch the hero's own blocks stand together in the bottom middle, between the thumbs' controls (TouchHud): his
+-- portrait, health and XP in a slim bar over his bag (ItemBar, one row), the coins left of the bag and the next item
+-- to buy right of it (TouchHud). Their height, the gap between them, how far up from the bottom they stand and how far
+-- left of the middle (the attack buttons reach further in than the joystick), the bag's width, a card's width, the
+-- bar's height, the portrait's size, and the share all of it is drawn at.
+local DOCK_HEIGHT, DOCK_GAP, DOCK_UP, DOCK_SHIFT = 88, 12, 16, -40
+local DOCK_BAG, DOCK_CARD, DOCK_BAR, DOCK_FACE = 448, 170, 44, 84
+local DOCK_SCALE = 0.78
 
 -- The top, measured off design 05: each Master's bar under its team's crown at the ends, the score board in the middle
 -- with the clock on the dark tab under it (Assets.HudScoreboard, drawn by Tools/ui_textures.py with BOARD_* its size).
@@ -334,7 +351,13 @@ end
 -- way, over the boost's while that one shows.
 local BOOST_BLINK = 10
 local PILL_HEIGHT, PILL_GAP = 40, 10
-local PILL_AT = UDim2.new(0, PANEL_IN, 1, -PANEL_UP - PANEL_HEIGHT * UiStyle.BottomScale - PILL_GAP)
+-- By touch they hang under the minimap, the second under the first, drawn at this share: about the minimap's width.
+local TOUCH_PILL = 0.75
+local PILL_AT = if touch
+	then UDim2.fromOffset(PANEL_IN, TOUCH_TOP + MAP_SIZE * TOUCH_MAP + TOUCH_GAP)
+	else UDim2.new(0, PANEL_IN, 1, -PANEL_UP - PANEL_HEIGHT * UiStyle.BottomScale - PILL_GAP)
+local PILL_ANCHOR = Vector2.new(0, if touch then 0 else 1)
+local PILL_STEP = if touch then (PILL_HEIGHT + PILL_GAP) * TOUCH_PILL else -(PILL_HEIGHT + PILL_GAP)
 
 type Pill = {
 	frame: Frame,
@@ -346,12 +369,15 @@ type Pill = {
 }
 
 local function makePill(gui: ScreenGui, name: string): Pill
-	local pill = UiStyle.frame(gui, UDim2.fromOffset(0, PILL_HEIGHT), PILL_AT, Vector2.new(0, 1))
+	local pill = UiStyle.frame(gui, UDim2.fromOffset(0, PILL_HEIGHT), PILL_AT, PILL_ANCHOR)
 	pill.Name = name
 	pill.AutomaticSize = Enum.AutomaticSize.X
 	pill.BackgroundColor3 = Color3.fromRGB(46, 32, 22)
 	pill.ZIndex = 3
 	pill.Visible = false
+	if touch then
+		UiStyle.shrink(pill, TOUCH_PILL)
+	end
 	UiStyle.corner(pill, UDim.new(0.5, 0))
 	local edge = UiStyle.stroke(pill, C.Gold, 3)
 	local padding = Instance.new("UIPadding")
@@ -484,7 +510,7 @@ local function buildKey(gui: ScreenGui, boostPill: Frame): () -> ()
 				text = string.format("%s%s %s", if enemy then "ENEMY " else "", key.Short, clock)
 			end
 		end
-		pill.frame.Position = PILL_AT + UDim2.fromOffset(0, if boostPill.Visible then -(PILL_HEIGHT + PILL_GAP) else 0)
+		pill.frame.Position = PILL_AT + UDim2.fromOffset(0, if boostPill.Visible then PILL_STEP else 0)
 		paintPill(pill, text, left, enemy, team, key.Color, key.Image)
 	end
 end
@@ -502,8 +528,107 @@ local function showPortrait(image: ImageLabel, character: Model)
 	end
 end
 
+-- Where `name` ("Coins", "Bag", "Buy", "Bar") of the touch dock stands, and its anchor. Each block is drawn at
+-- Hud.DOCK.scale (UiStyle.shrink), so the spots are too.
+function Hud.dock(name: string): (UDim2, Vector2)
+	local half = DOCK_BAG / 2 + DOCK_GAP
+	local x, anchor, up = 0, Vector2.new(0.5, 1), DOCK_UP
+	if name == "Coins" then
+		x, anchor = -half, Vector2.new(1, 1)
+	elseif name == "Buy" then
+		x, anchor = half, Vector2.new(0, 1)
+	elseif name == "Bar" then
+		up = DOCK_UP + DOCK_HEIGHT + 20
+	end
+	return UDim2.new(0.5, (DOCK_SHIFT + x) * DOCK_SCALE, 1, -up * DOCK_SCALE), anchor
+end
+
+-- The touch dock's sizes: a block's height, the bag's width, a card's (TouchHud's quick buy) and the share they are
+-- drawn at.
+Hud.DOCK = { height = DOCK_HEIGHT, bag = DOCK_BAG, card = DOCK_CARD, scale = DOCK_SCALE }
+
+-- The level-up chime.
+local function chime()
+	local reached = Leveling.level(player)
+	player:GetAttributeChangedSignal("Level"):Connect(function()
+		local lv = Leveling.level(player)
+		if lv > reached then
+			UiSound.play("LevelUp")
+		end
+		reached = lv
+	end)
+end
+
+-- By touch, over the bag: his portrait in a round frame with his level on a gold badge at its foot, his health and
+-- under it his XP, slim.
+local function buildBar(gui: ScreenGui): () -> ()
+	local at, anchor = Hud.dock("Bar")
+	local bar = UiStyle.frame(gui, UDim2.fromOffset(DOCK_BAG, DOCK_BAR), at, anchor)
+	bar.Name = "HeroBar"
+	bar.BackgroundTransparency = 1
+	UiStyle.shrink(bar, DOCK_SCALE)
+	local face = UiStyle.frame(bar, UDim2.fromOffset(DOCK_FACE, DOCK_FACE), UDim2.fromScale(0, 1), Vector2.new(0, 1))
+	face.Name = "Portrait"
+	face.ZIndex = 3
+	face.ClipsDescendants = true
+	UiStyle.corner(face, UDim.new(0.5, 0))
+	UiStyle.gradient(face, Color3.fromRGB(246, 214, 160), Color3.fromRGB(200, 150, 96))
+	UiStyle.stroke(face, C.Gold, 3)
+	local image = Instance.new("ImageLabel")
+	image.BackgroundTransparency = 1
+	image.Size = UDim2.fromScale(1, 1)
+	image.ScaleType = Enum.ScaleType.Crop
+	image.Visible = false
+	image.ZIndex = 3
+	image.Parent = face
+	UiStyle.corner(image, UDim.new(0.5, 0))
+	local badge = UiStyle.frame(bar, UDim2.fromOffset(34, 34), UDim2.new(0, DOCK_FACE + 2, 1, 0), Vector2.new(1, 1))
+	badge.Name = "Level"
+	badge.ZIndex = 4
+	UiStyle.corner(badge, UDim.new(0.5, 0))
+	UiStyle.gradient(badge, Color3.fromRGB(255, 226, 120), C.GoldDark)
+	UiStyle.stroke(badge, C.Edge, 2)
+	local level = UiStyle.text(badge, "1", 24, C.Cream, C.Edge)
+	level.Size = UDim2.fromScale(1, 1)
+	level.ZIndex = 5
+	local health = UiStyle.bar(
+		bar,
+		UDim2.new(1, -(DOCK_FACE - 4), 0, 26),
+		UDim2.fromOffset(DOCK_FACE - 10, 2),
+		C.Health,
+		C.HealthDark,
+		nil,
+		nil,
+		C.Trail
+	)
+	local xp =
+		UiStyle.bar(bar, UDim2.new(1, -(DOCK_FACE + 6), 0, 12), UDim2.fromOffset(DOCK_FACE + 4, 32), C.Xp, C.XpDark)
+	local function added(character: Model)
+		showPortrait(image, character)
+		character:GetAttributeChangedSignal("Hero"):Connect(function()
+			showPortrait(image, character)
+		end)
+	end
+	player.CharacterAdded:Connect(added)
+	if player.Character then
+		added(player.Character)
+	end
+	chime()
+	return function()
+		local lv = Leveling.level(player)
+		level.Text = tostring(lv)
+		local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		health:set(if humanoid and humanoid.MaxHealth > 0 then humanoid.Health / humanoid.MaxHealth else 0)
+		local step = Leveling.step(lv)
+		xp:set(if step then (player:GetAttribute("Xp") or 0) / step else 1)
+	end
+end
+
 -- The bottom left: portrait, level, kills / deaths / assists, health and XP.
 local function buildPlayer(gui: ScreenGui): () -> ()
+	if touch then
+		return buildBar(gui)
+	end
 	local outer, inner = UiStyle.panel(
 		gui,
 		UDim2.fromOffset(PANEL_WIDTH, PANEL_HEIGHT),
@@ -512,6 +637,8 @@ local function buildPlayer(gui: ScreenGui): () -> ()
 		18,
 		6
 	)
+	-- The chat stands over it and the pills (client Chat).
+	outer.Name = "PlayerPanel"
 	UiStyle.shrink(outer, UiStyle.BottomScale)
 	local frame, back = UiStyle.panel(inner, UDim2.fromOffset(150, 150), UDim2.fromOffset(4, 8), nil, 14, 5)
 	frame.Name = "Portrait"
@@ -576,14 +703,7 @@ local function buildPlayer(gui: ScreenGui): () -> ()
 	if player.Character then
 		added(player.Character)
 	end
-	local reached = Leveling.level(player)
-	player:GetAttributeChangedSignal("Level"):Connect(function()
-		local lv = Leveling.level(player)
-		if lv > reached then
-			UiSound.play("LevelUp")
-		end
-		reached = lv
-	end)
+	chime()
 
 	return function()
 		local lv = Leveling.level(player)
@@ -604,8 +724,13 @@ type Dot = { frame: Frame, used: boolean }
 
 -- The bottom right: the minimap over the coins.
 local function buildMap(gui: ScreenGui): () -> ()
-	local ring = UiStyle.frame(gui, UDim2.fromOffset(MAP_SIZE, MAP_SIZE), UDim2.new(1, -30, 1, -96), Vector2.new(1, 1))
+	local ring = if touch
+		then UiStyle.frame(gui, UDim2.fromOffset(MAP_SIZE, MAP_SIZE), UDim2.fromOffset(PANEL_IN, TOUCH_TOP))
+		else UiStyle.frame(gui, UDim2.fromOffset(MAP_SIZE, MAP_SIZE), UDim2.new(1, -30, 1, -96), Vector2.new(1, 1))
 	ring.Name = "Minimap"
+	if touch then
+		UiStyle.shrink(ring, TOUCH_MAP)
+	end
 	UiStyle.corner(ring, UDim.new(0.5, 0))
 	UiStyle.gradient(ring, C.Gold, C.GoldDark)
 	UiStyle.stroke(ring, C.Edge, 3)
@@ -683,10 +808,21 @@ local function buildMap(gui: ScreenGui): () -> ()
 		return found.frame
 	end
 
-	local pill =
-		UiStyle.frame(gui, UDim2.fromOffset(220, 56), UDim2.new(1, -30 - MAP_SIZE / 2, 1, -26), Vector2.new(0.5, 1))
+	local dockAt, dockAnchor = Hud.dock("Coins")
+	local pill = if touch
+		then UiStyle.frame(gui, UDim2.fromOffset(DOCK_CARD, DOCK_HEIGHT), dockAt, dockAnchor)
+		else UiStyle.frame(
+			gui,
+			UDim2.fromOffset(220, 56),
+			UDim2.new(1, -30 - MAP_SIZE / 2, 1, -26),
+			Vector2.new(0.5, 1)
+		)
 	pill.Name = "Coins"
-	UiStyle.corner(pill, 28)
+	coinsPill = pill
+	if touch then
+		UiStyle.shrink(pill, DOCK_SCALE)
+	end
+	UiStyle.corner(pill, if touch then 18 else 28)
 	UiStyle.gradient(pill, Color3.fromRGB(96, 66, 40), Color3.fromRGB(52, 34, 20))
 	UiStyle.stroke(pill, C.Gold, 3)
 	local coin = Instance.new("ImageLabel")
@@ -700,6 +836,16 @@ local function buildMap(gui: ScreenGui): () -> ()
 	local shown = player:GetAttribute("Coins") or 0
 	coins.Size = UDim2.new(1, -56, 1, 0)
 	coins.Position = UDim2.fromOffset(48, 0)
+	if touch then
+		-- A card as high as the bag beside it: the coin, the amount and SHOP under it, for the tap that opens it.
+		coin.Size = UDim2.fromOffset(56, 56)
+		coin.Position = UDim2.new(0, 8, 0.5, 0)
+		coins.Size = UDim2.new(1, -72, 0, 44)
+		coins.Position = UDim2.fromOffset(66, 8)
+		local caption = UiStyle.text(pill, "SHOP", 22, C.Gold, C.Edge)
+		caption.Size = UDim2.new(1, -72, 0, 26)
+		caption.Position = UDim2.fromOffset(66, 52)
+	end
 
 	return function()
 		for _, d in pool do
@@ -759,12 +905,21 @@ local function buildMap(gui: ScreenGui): () -> ()
 	end
 end
 
+-- The coin counter, once the HUD is built (TouchHud's tap to shop and quick buy go on it).
+function Hud.coins(): Frame?
+	return coinsPill
+end
+
 function Hud.start()
 	pcall(function()
 		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
 	end)
 	local playerGui = player:WaitForChild("PlayerGui")
 	local gui = UiStyle.screen("Hud", playerGui)
+	if touch then
+		-- Clear of a phone's notch and rounded corners, as the touch buttons are.
+		gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+	end
 	-- The top stands in the topbar's row, as far in from both ends as Roblox's buttons reach in from either, so it stays
 	-- centred: an empty ScreenGui on the topbar's safe insets measures them. Roblox's buttons keep their size while the
 	-- HUD scales with the screen, so where they leave too little room for bars of TOP_BAR_MIN the whole top shrinks.

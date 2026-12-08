@@ -31,6 +31,7 @@ local endsAt = 0
 local phase = "Waiting"
 local event: RemoteEvent
 local rng = Random.new()
+local botsOut = false
 
 -- A bot's hero: the first of his team's Lineup.botOrder his team has not picked yet, else Config.Bots.Hero. In Studio
 -- the Workspace attribute "TestBots" ("Renka, Korrund, ...") puts those heroes first, to see them as bots: the first
@@ -219,6 +220,7 @@ end
 
 -- Per team the heroes picked for the places no player plays, in their order.
 function DraftService.botHeroes(): { [string]: { string } }
+	botsOut = true
 	local heroes = {}
 	for _, pick in picks do
 		if pick.hero and not (pick.player and pick.player.Parent) then
@@ -240,6 +242,18 @@ function DraftService.heroOf(player: Player): string?
 end
 
 function DraftService.start()
+	-- One who left and came back has his place again, with the hero locked in for it meanwhile; once the bots play
+	-- (botHeroes) he takes his hero back from the one that played him (BotService).
+	Players.PlayerAdded:Connect(function(player)
+		for _, pick in picks do
+			if pick.userId == player.UserId and pick.player ~= player then
+				pick.player = player
+				if pick.locked and pick.hero and not botsOut then
+					player:SetAttribute("Hero", pick.hero)
+				end
+			end
+		end
+	end)
 	event = Remote.event("Draft", 12, function(player, action, hero)
 		if phase ~= "Draft" or typeof(hero) ~= "string" or not Config.Heroes[hero] then
 			if action == "Hello" then

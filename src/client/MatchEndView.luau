@@ -8,8 +8,9 @@
 -- team's best player in a card of his team's colour on its right, so everyone sees who stood out. PLAY AGAIN searches
 -- for the next match from here with his party, showing how long, and its cards come over the screen and go along to
 -- it (VersusView.travel), BACK TO MENU cancelling meanwhile; BACK TO MENU goes back to the lobby, and until the server
--- sends everyone not searching back a clock counts down. Clicking a player opens his profile (PlayerCard): a star card turns round to it, a row opens it large. The rest
--- of the HUD hides meanwhile.
+-- sends everyone not searching back a clock counts down. Clicking a player opens his profile (PlayerCard): a star card turns round to it, a row opens it large. A new
+-- tier or the placements' end only says PROMOTED or PLACED in the rewards: its emblem's ceremony waits for the lobby
+-- (Lobby.Promotion), as League's. The rest of the HUD hides meanwhile.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -556,8 +557,11 @@ local function rewardsBand(parent: Instance, rewards: any, y: number)
 		)
 		change.Size = UDim2.new(1, -64, 0, 34)
 		change.Position = UDim2.fromOffset(64, 4)
-		local label = if rewards.promoted
-			then "PROMOTED!"
+		-- A loss given back for a leaver on his team, or, back from leaving, the loss he had when he left.
+		local label = if (rewards.refunded or 0) > 0
+			then "LP KEPT: A TEAMMATE LEFT"
+			elseif rewards.left then "COUNTED WHEN YOU LEFT"
+			elseif rewards.promoted then "PROMOTED!"
 			elseif rewards.demoted then "DEMOTED"
 			else string.upper(Ranks.label(tier, rank.division)) .. "  " .. rank.lp .. " LP"
 		local rankText = Widgets.label(rankCell, label, 15, C.Gold, "Left")
@@ -755,16 +759,19 @@ local function results(gui: ScreenGui, titleImage: CanvasGroup, event: RemoteEve
 
 	-- PLAY AGAIN searches from here (server MatchEnd, QueueService): "Asked" till the server answers, "Waiting" for the
 	-- rest of the party, "Searching" with the time on the button and BACK TO MENU as CANCEL, "Found" while the next
-	-- match's cards come over the screen (VersusView.travel); "Going" back to the lobby.
+	-- match's cards come over the screen (VersusView.travel); "Going" back to the lobby. "Delayed" counts down a
+	-- leaver's delay before the search (Shared.Leavers), cancelled as a search.
 	local search = "Idle"
 	local since = 0
+	local delayUntil = 0
 	local function set(state: string, party: any?)
 		search = state
 		local idle = state == "Idle"
-		local cancels = state == "Waiting" or state == "Searching"
+		local cancels = state == "Waiting" or state == "Searching" or state == "Delayed"
 		againText.Text = if state == "Asked"
 			then "PLAY AGAIN..."
 			elseif state == "Waiting" then `PARTY {party and party.ready or 1}/{party and party.of or 1}`
+			elseif state == "Delayed" then "SEARCH IN " .. UiStyle.clock(delayUntil - Workspace:GetServerTimeNow())
 			elseif state == "Searching" then "SEARCHING " .. UiStyle.clock(Workspace:GetServerTimeNow() - since)
 			elseif state == "Found" then "MATCH FOUND!"
 			else "PLAY AGAIN"
@@ -775,6 +782,8 @@ local function results(gui: ScreenGui, titleImage: CanvasGroup, event: RemoteEve
 	Widgets.every(againText, 0.5, function()
 		if search == "Searching" then
 			againText.Text = "SEARCHING " .. UiStyle.clock(Workspace:GetServerTimeNow() - since)
+		elseif search == "Delayed" then
+			againText.Text = "SEARCH IN " .. UiStyle.clock(math.max(0, delayUntil - Workspace:GetServerTimeNow()))
 		end
 	end)
 	-- While it searches the clock's line says how many of a match's players the queue has found (QueueService "Filled").
@@ -783,6 +792,7 @@ local function results(gui: ScreenGui, titleImage: CanvasGroup, event: RemoteEve
 		local left = (result.returnAt or 0) - Workspace:GetServerTimeNow()
 		clock.Text = if search == "Searching"
 			then (if filled then `{filled.found}/{filled.of} PLAYERS FOUND` else "FINDING PLAYERS...")
+			elseif search == "Delayed" then "LEFT MATCHES DELAY THE SEARCH"
 			elseif search ~= "Idle" and search ~= "Going" then ""
 			elseif left > 0 then "BACK TO THE LOBBY IN " .. UiStyle.clock(left)
 			else "GOING BACK..."
@@ -815,6 +825,9 @@ local function results(gui: ScreenGui, titleImage: CanvasGroup, event: RemoteEve
 			end
 			since = tonumber(payload.since) or Workspace:GetServerTimeNow()
 			set("Searching")
+		elseif payload.state == "Delayed" then
+			delayUntil = tonumber(payload.untilAt) or Workspace:GetServerTimeNow()
+			set("Delayed")
 		elseif payload.state == "Found" then
 			set("Found")
 		elseif search ~= "Waiting" then
@@ -829,7 +842,7 @@ local function results(gui: ScreenGui, titleImage: CanvasGroup, event: RemoteEve
 		end
 	end)
 	menu.Activated:Connect(function()
-		if search == "Waiting" or search == "Searching" then
+		if search == "Waiting" or search == "Searching" or search == "Delayed" then
 			event:FireServer("Cancel")
 		elseif search == "Idle" then
 			set("Going")

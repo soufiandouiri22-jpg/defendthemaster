@@ -14,6 +14,7 @@
 -- a party comes from the lobby's PartyService there, from MatchEnd here; a match server only matchmakes while some
 -- of its players search, a lobby always.
 
+local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
 local MemoryStoreService = game:GetService("MemoryStoreService")
 local Players = game:GetService("Players")
@@ -22,10 +23,13 @@ local TeleportService = game:GetService("TeleportService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Leavers = require(ReplicatedStorage.Shared.Leavers)
 local Lineup = require(ReplicatedStorage.Shared.Lineup)
 local Ranks = require(ReplicatedStorage.Shared.Ranks)
 local Places = require(ReplicatedStorage.Shared.Places)
 local Profile = require(ReplicatedStorage.Shared.Profile)
+local Ladder = require(script.Parent.Ladder)
+local MatchSetup = require(script.Parent.MatchSetup)
 local ProfileService = require(script.Parent.ProfileService)
 local Remote = require(script.Parent.Remote)
 local TraceService = require(script.Parent.TraceService)
@@ -57,7 +61,15 @@ local PREPARE = 5
 -- A party in the queue: its players' ids, average hidden rating, since when, its lobby server, and its players' cards
 -- (Shared.Lineup, by their ids as strings) for the lineup every player of the match sees before his teleport.
 type Entry = { ids: { number }, rating: number, at: number, job: string, cards: { [string]: Lineup.Card }? }
-type Search = { mode: string, since: number, ids: { number }, renewed: number, found: boolean }
+-- `delayUntil`: a party with a leaver's delay (Shared.Leavers) comes into the queue only then.
+type Search = {
+	mode: string,
+	since: number,
+	ids: { number },
+	renewed: number,
+	found: boolean,
+	delayUntil: number?,
+}
 
 -- The parties of this server that wait, by their leader's id.
 local searching: { [number]: Search } = {}
@@ -88,18 +100,148 @@ local function stateOf(leader: number): any
 	local s = searching[leader]
 	if not s then
 		return { state = "Idle" }
+	elseif s.delayUntil then
+		return { state = "Delayed", mode = s.mode, untilAt = s.delayUntil }
 	end
 	return { state = if s.found then "Found" else "Searching", mode = s.mode, since = s.since }
 end
 
--- Whether the party `leader` queued is "Idle", "Searching" or "Found" (being sent to its match).
+-- Whether the party `leader` queued is "Idle", "Delayed" (a leaver's delay before its search), "Searching" or
+-- "Found" (being sent to its match).
 function QueueService.state(leader: number): string
 	return stateOf(leader).state
 end
 
+-- The players of this lobby whose match still runs without them (Profile.Data.Match, checked against its record in
+-- "Matches"), who can go back to it ("Reconnect") and search for no other meanwhile, as in League of Legends.
+local running: { [number]: boolean } = {}
+local checkedAt: { [number]: number } = {}
+local CHECK_EVERY = 15
+
+-- What `player` sees of the queue: his own match to go back to, else his party's search.
+local function stateFor(player: Player, leader: number): any
+	if running[player.UserId] then
+		return { state = "Reconnect" }
+	end
+	return stateOf(leader)
+end
+
 local function tell(leader: number)
-	if playerOf(leader) then
-		send(leader, "State", stateOf(leader))
+	local player = playerOf(leader)
+	if not player then
+		return
+	end
+	local _, members = partyInfo.partyOf(player)
+	for _, member in members do
+		event:FireClient(member, "State", stateFor(member, leader))
+	end
+end
+
+-- Settles the leave of a match `player` left (Profile.Data.LeaverOpen, MatchEnd) once that match is over: its verdict
+-- (MatchSetup.finished) "Played", his strike, loss and rank stand; with none it never finished, and all of it is taken
+-- back, as League of Legends gives no penalty for a game that never ended or that everyone left. Not where the
+-- DataStores cannot be reached (Studio), nor while the verdict cannot be read.
+local function settle(player: Player)
+	local data = ProfileService.get(player)
+	local open = data and data.LeaverOpen
+	if not open or not Places.canTeleport() then
+		return
+	end
+	local verdicts = DataStoreService:GetDataStore(MatchSetup.VERDICTS)
+	local ok, verdict = pcall(verdicts.GetAsync, verdicts, open.Match)
+	if not ok then
+		return
+	end
+	local void = verdict == nil
+	local told: string? = nil
+	local done = ProfileService.update(player, function(d)
+		local o = d.LeaverOpen
+		if not o or o.Match ~= open.Match then
+			return false
+		end
+		if void then
+			d.Leaver = o.Record
+			d.Rank = o.Rank
+			d.Stats.Games = o.Games
+		else
+			told = d.LeaverTell
+		end
+		d.LeaverTell = nil
+		d.LeaverOpen = nil
+		return true
+	end)
+	if told then
+		event:FireClient(player, "Notice", told, true)
+	end
+	if done and void then
+		local after = ProfileService.get(player)
+		if after then
+			Ladder.submit(player, after.Rank)
+		end
+		TraceService.mark("leaver.void", nil, player)
+		event:FireClient(player, "Notice", "Your last match never finished: leaving it does not count.", false)
+	end
+end
+
+-- Whether `player`'s match still runs (checked at most every CHECK_EVERY seconds, or now when `fresh`); once it is
+-- over his data forgets it, and his leave of it is settled.
+local function inMatch(player: Player, fresh: boolean?): boolean
+	local data = ProfileService.get(player)
+	local match = data and data.Match
+	if not match then
+		running[player.UserId] = nil
+		settle(player)
+		return false
+	end
+	local id = player.UserId
+	if not fresh and checkedAt[id] and os.clock() - checkedAt[id] < CHECK_EVERY then
+		return running[id] == true
+	end
+	checkedAt[id] = os.clock()
+	local open = false
+	if Places.canTeleport() and os.time() - match.At < MATCH_LIFE then
+		local matches = MemoryStoreService:GetHashMap("Matches")
+		local ok, value = pcall(matches.GetAsync, matches, match.Id)
+		if not ok then
+			return running[id] == true
+		end
+		open = value ~= nil
+	end
+	if not open then
+		ProfileService.update(player, function(d)
+			if d.Match and d.Match.Id == match.Id then
+				d.Match = nil
+			end
+		end)
+		settle(player)
+	end
+	local was = running[id] == true
+	running[id] = if open then true else nil
+	if was ~= open then
+		local leader = partyInfo.partyOf(player)
+		event:FireClient(player, "State", stateFor(player, leader))
+	end
+	return open
+end
+
+-- Sends `player` back to his match that still runs.
+local function reconnect(player: Player)
+	local data = ProfileService.get(player)
+	local match = data and data.Match
+	if not match or not inMatch(player, true) then
+		event:FireClient(player, "State", stateFor(player, (partyInfo.partyOf(player))))
+		event:FireClient(player, "Notice", "That match is over.", true)
+		return
+	end
+	local options = Instance.new("TeleportOptions")
+	options.ReservedServerAccessCode = match.Code
+	TraceService.mark("leaver.reconnect", nil, player)
+	local ok, err =
+		pcall(TeleportService.TeleportAsync, TeleportService, Config.Places.Match :: number, { player }, options)
+	if not ok then
+		warn("[QueueService] reconnect failed:", err)
+		event:FireClient(player, "State", stateFor(player, (partyInfo.partyOf(player))))
+		event:FireClient(player, "Notice", "Could not join the match. Try again.", true)
 	end
 end
 
@@ -187,18 +329,33 @@ function QueueService.join(player: Player, mode: any)
 	end
 	local ids = {}
 	local heroes = {}
+	local now = os.time()
+	-- A leaver's delay holds the whole party, the longest of its members' (Shared.Leavers).
+	local delay = 0
 	for _, member in members do
 		local data = ProfileService.get(member)
 		if not data then
 			event:FireClient(player, "Notice", member.DisplayName .. "'s data is still loading.", true)
 			return
 		end
+		local who = if member == player then "You" else member.DisplayName
+		if Places.isLobby() and inMatch(member, true) then
+			local has = if member == player then "have" else "has"
+			event:FireClient(player, "Notice", who .. " " .. has .. " a match still running: reconnect first.", true)
+			return
+		end
+		local lockUntil, wait = Leavers.penalty(data.Leaver, now)
+		if lockUntil then
+			event:FireClient(player, "Notice", Leavers.locked(who, lockUntil, now), true)
+			return
+		end
+		delay = math.max(delay, wait)
 		table.insert(heroes, Profile.showcase(data))
 		if mode == "Ranked" then
 			local open, why = Ranks.unlocked(data)
 			if not open then
-				local who = if member == player then "" else member.DisplayName .. ": "
-				event:FireClient(player, "Notice", who .. (why :: string), true)
+				local whose = if member == player then "" else member.DisplayName .. ": "
+				event:FireClient(player, "Notice", whose .. (why :: string), true)
 				return
 			end
 		end
@@ -209,8 +366,17 @@ function QueueService.join(player: Player, mode: any)
 		send(leader, "Notice", clash .. " twice in the party: pick different heroes.", true)
 		return
 	end
+	if searching[leader] then
+		return
+	end
 	local s: Search = { mode = mode, since = Workspace:GetServerTimeNow(), ids = ids, renewed = 0, found = false }
 	searching[leader] = s
+	if delay > 0 then
+		s.delayUntil = s.since + delay
+		TraceService.mark("leaver.delay", { seconds = delay, players = #ids }, player)
+		tell(leader)
+		return
+	end
 	tell(leader)
 	task.spawn(put, leader, s)
 end
@@ -301,7 +467,7 @@ local function startMatch(
 		return
 	end
 	local seed = rng:NextInteger(1, 2 ^ 30)
-	local record = { mode = mode, teams = teams, parties = parties, seed = seed }
+	local record = { mode = mode, teams = teams, parties = parties, seed = seed, code = code }
 	local matches = MemoryStoreService:GetHashMap("Matches")
 	local written = retry(function()
 		matches:SetAsync(privateId, record, MATCH_LIFE)
@@ -380,7 +546,7 @@ end
 local function report(mode: string)
 	local mine = false
 	for _, s in searching do
-		mine = mine or (not s.found and s.mode == mode)
+		mine = mine or (not s.found and not s.delayUntil and s.mode == mode)
 	end
 	if not mine then
 		return
@@ -402,7 +568,7 @@ local function report(mode: string)
 	end
 	local now = Workspace:GetServerTimeNow()
 	for leader, s in searching do
-		if not s.found and s.mode == mode then
+		if not s.found and not s.delayUntil and s.mode == mode then
 			local own: Entry? = nil
 			for _, entry in entries do
 				if entry.key == tostring(leader) then
@@ -517,7 +683,7 @@ end
 local function checkAssignments()
 	local assignments = MemoryStoreService:GetHashMap("Assignments")
 	for leader, s in searching do
-		if not s.found then
+		if not s.found and not s.delayUntil then
 			local ok, assignment = pcall(assignments.GetAsync, assignments, tostring(leader))
 			if ok and assignment and (assignment.at or 0) >= s.since - 1 then
 				task.spawn(teleport, leader, s, assignment)
@@ -534,7 +700,25 @@ function QueueService.start(given: Parties)
 	event = Remote.event("Queue", 4, function(player, action, mode)
 		if action == "Hello" then
 			local leader = partyInfo.partyOf(player)
-			event:FireClient(player, "State", stateOf(leader))
+			event:FireClient(player, "State", stateFor(player, leader))
+			if lobby then
+				task.spawn(function()
+					local data = ProfileService.await(player, 15)
+					if not data or not player.Parent then
+						return
+					end
+					inMatch(player, true)
+					-- What his last leave did to him, told once (MatchEnd, Shared.Leavers): once it is settled, which
+					-- tells it itself when that is now.
+					local told = data.LeaverTell
+					if told and not data.LeaverOpen then
+						ProfileService.update(player, function(d)
+							d.LeaverTell = nil
+						end)
+						event:FireClient(player, "Notice", told, true)
+					end
+				end)
+			end
 		elseif action == "Prepared" then
 			prepared[player.UserId] = true
 		elseif not lobby then
@@ -542,6 +726,8 @@ function QueueService.start(given: Parties)
 			return
 		elseif action == "Join" then
 			QueueService.join(player, mode)
+		elseif action == "Reconnect" then
+			reconnect(player)
 		elseif action == "Cancel" then
 			local leader = partyInfo.partyOf(player)
 			if leader == player.UserId then
@@ -574,6 +760,7 @@ function QueueService.start(given: Parties)
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		prepared[player.UserId] = nil
+		running[player.UserId], checkedAt[player.UserId] = nil, nil
 		-- A party sent to its match is done here; its leader coming back into this lobby searches anew instead of
 		-- finding his old match "Found" for good (2026-11-04).
 		local s = searching[player.UserId]
@@ -584,6 +771,9 @@ function QueueService.start(given: Parties)
 	end)
 	TeleportService.TeleportInitFailed:Connect(function(player)
 		local leader = partyInfo.partyOf(player)
+		if running[player.UserId] then
+			event:FireClient(player, "State", stateFor(player, leader))
+		end
 		local s = searching[leader]
 		if s and s.found then
 			searching[leader] = nil
@@ -593,11 +783,39 @@ function QueueService.start(given: Parties)
 	end)
 	local function anySearching(): boolean
 		for _, s in searching do
-			if not s.found then
+			if not s.found and not s.delayUntil then
 				return true
 			end
 		end
 		return false
+	end
+	-- A party's leaver's delay over, it comes into the queue, its search counted from then.
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			local now = Workspace:GetServerTimeNow()
+			for leader, s in searching do
+				if s.delayUntil and now >= s.delayUntil then
+					s.delayUntil = nil
+					s.since = now
+					tell(leader)
+					task.spawn(put, leader, s)
+				end
+			end
+		end
+	end)
+	-- Who has a match still running is checked now and then, so the lobby offers it as long as it lasts.
+	if lobby then
+		task.spawn(function()
+			while true do
+				task.wait(CHECK_EVERY)
+				for _, player in Players:GetPlayers() do
+					if running[player.UserId] then
+						task.spawn(inMatch, player)
+					end
+				end
+			end
+		end)
 	end
 	task.spawn(function()
 		while true do

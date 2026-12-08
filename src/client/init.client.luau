@@ -1,7 +1,8 @@
 -- Client entry point of Defend The Master. The server says what this place is (the Workspace attribute "Role"): in the
 -- lobby the menu runs (Lobby.Menu), in a match the arena's views and the HUD, with the draft before the fight and the
 -- end screen after it, from where Play Again goes to the next match; in a new player's first matches the tips show
--- over them (Tips). The loading screen (ReplicatedFirst.Loading) stays up until the place's world, pictures, music
+-- over them (Tips); on a phone or tablet the match is played with the touch controls (TouchHud) and the world is drawn
+-- lighter in both (MobileGraphics). The chat is in both (Chat). The loading screen (ReplicatedFirst.Loading) stays up until the place's world, pictures, music
 -- and, in a match, the draft are there, and goes along on every teleport from here. The mouse is the game's gold gauntlet everywhere (Pointer).
 local Players = game:GetService("Players")
 local ReplicatedFirst = game:GetService("ReplicatedFirst")
@@ -12,6 +13,8 @@ local Workspace = game:GetService("Workspace")
 
 local Loading = require(ReplicatedFirst:WaitForChild("Loading"))
 
+local Chat = require(script.Chat)
+local MobileGraphics = require(script.MobileGraphics)
 local Music = require(script.Music)
 local Pictures = require(script.Pictures)
 local Pointer = require(script.Pointer)
@@ -20,6 +23,7 @@ local ProfileClient = require(script.ProfileClient)
 
 task.spawn(ProfileClient.start)
 Preferences.start()
+MobileGraphics.start()
 Loading.forTeleport()
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 Pointer.start(playerGui)
@@ -49,6 +53,7 @@ if Workspace:GetAttribute("Role") == "Lobby" then
 	local VersusView = require(script.VersusView)
 	Music.start()
 	Menu.start()
+	task.spawn(Chat.start)
 	task.spawn(VersusView.travel)
 	task.spawn(function()
 		local started = os.clock()
@@ -85,6 +90,7 @@ local JumpPadView = require(script.JumpPadView)
 local KeyView = require(script.KeyView)
 local KillFeed = require(script.KillFeed)
 local KilledBy = require(script.KilledBy)
+local LeaverView = require(script.LeaverView)
 local LightningEffects = require(script.LightningEffects)
 local MasterView = require(script.MasterView)
 local MatchEndView = require(script.MatchEndView)
@@ -99,6 +105,7 @@ local Showroom = require(script.Showroom)
 local Side = require(script.Side)
 local StormView = require(script.StormView)
 local Tips = require(script.Tips)
+local TouchHud = require(script.TouchHud)
 local Vanish = require(script.Vanish)
 local VersusView = require(script.VersusView)
 local WardenView = require(script.WardenView)
@@ -124,6 +131,7 @@ FuryEffects.start()
 RespawnTimer.start()
 Shop.start()
 Scoreboard.start()
+task.spawn(Chat.start)
 task.spawn(BoostView.start)
 task.spawn(KeyView.start)
 DamageView.start()
@@ -139,6 +147,7 @@ AbilityBar.start()
 ItemBar.start()
 HeroControls.start()
 task.spawn(EmoteControls.start)
+TouchHud.start()
 Showroom.start()
 task.spawn(Tips.start)
 -- The loading screen stays until the draft is up, or without a draft until both teams' cards have been shown
@@ -153,6 +162,7 @@ else
 	task.spawn(VersusView.start, draftShown, Loading.waitReady)
 end
 task.spawn(MatchEndView.start)
+task.spawn(LeaverView.start)
 -- Play Again queues from the end screen: the next match's cards come over it and go along to that match.
 task.spawn(VersusView.travel)
 task.spawn(function()

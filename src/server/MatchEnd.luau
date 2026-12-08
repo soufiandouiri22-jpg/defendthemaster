@@ -21,6 +21,7 @@ local Mastery = require(ReplicatedStorage.Shared.Mastery)
 local Pass = require(ReplicatedStorage.Shared.Pass)
 local Places = require(ReplicatedStorage.Shared.Places)
 local Profile = require(ReplicatedStorage.Shared.Profile)
+local Leavers = require(ReplicatedStorage.Shared.Leavers)
 local Ranks = require(ReplicatedStorage.Shared.Ranks)
 local Actors = require(script.Parent.Actors)
 local Ladder = require(script.Parent.Ladder)
@@ -52,7 +53,11 @@ local event: RemoteEvent
 local results: { [number]: any } = {}
 -- Who has had his result or his loss, so nobody is paid twice.
 local settled: { [number]: boolean } = {}
+-- The leavers of this match (Shared.Leavers), by id, with their team, and those of them who came back.
+local flagged: { [number]: string } = {}
+local returned: { [number]: boolean } = {}
 local over = false
+local closing = false
 local leaving: { [Player]: boolean } = {}
 -- When each player pressed Play Again (till he cancels), and the ids each searches with, its leader first.
 local pressed: { [number]: number } = {}
@@ -145,12 +150,18 @@ local function rankView(rank: any): any
 end
 
 -- Pays `player` for the match and saves it; returns what he got, for his screen. His first match ever also gives
--- Config.FirstMatch's emote.
-local function reward(player: Player, line: Line?, won: boolean, mvp: boolean): any
+-- Config.FirstMatch's emote. A match `long` enough counts off one of his delayed searches (Shared.Leavers); a ranked
+-- loss `behind` a leaver of his team gives him his LP back, once a week.
+local function reward(player: Player, line: Line?, won: boolean, mvp: boolean, long: boolean, behind: boolean): any
 	local key = if won then "Win" else "Loss"
 	local grade = if line then line.grade else "D-"
 	local ranked = MatchSetup.mode() == "Ranked"
 	return ProfileService.update(player, function(data)
+		local now = os.time()
+		data.Match = nil
+		if long then
+			Leavers.counted(data.Leaver)
+		end
 		-- A pass that began during the match gets its XP.
 		Pass.refresh(data)
 		local boosted = data.Pass.BoostUntil > os.time()
@@ -161,8 +172,26 @@ local function reward(player: Player, line: Line?, won: boolean, mvp: boolean): 
 		local passBefore = Pass.level(data.Pass.Xp)
 		local rankBefore = rankView(data.Rank)
 		local change: Ranks.Change? = nil
+		local refunded = 0
 		if ranked then
-			change = Ranks.apply(data.Rank, won, against(player, data))
+			local before = table.clone(data.Rank)
+			change = Ranks.apply(data.Rank, won, against(player, data), Leavers.lp(data.Leaver))
+			local c = change :: Ranks.Change
+			if behind and not won and not c.placing and c.lp < 0 and Leavers.canRefund(data.Leaver, now) then
+				refunded = -c.lp
+				data.Rank.Tier, data.Rank.Division = before.Tier, before.Division
+				data.Rank.Lp, data.Rank.Shield = before.Lp, before.Shield
+				c.lp, c.demoted = 0, false
+				data.Leaver.Refund = now
+				TraceService.mark("leaver.refund", { lp = refunded }, player)
+			end
+			-- Crowned back in the lobby (Lobby.Promotion); falling under it before he gets there takes it back.
+			local waiting = data.Promotion
+			if c.placed or data.Rank.Tier > before.Tier then
+				data.Promotion = { Tier = data.Rank.Tier, Placed = c.placed or (waiting ~= nil and waiting.Placed) }
+			elseif waiting and data.Rank.Tier < waiting.Tier then
+				data.Promotion = nil
+			end
 		end
 		local first = Profile.newGames(data) == 0
 		if first then
@@ -202,6 +231,7 @@ local function reward(player: Player, line: Line?, won: boolean, mvp: boolean): 
 			rankBefore = rankBefore,
 			rank = rankView(data.Rank),
 			lp = if change then change.lp else 0,
+			refunded = refunded,
 			promoted = change ~= nil and change.promoted,
 			demoted = change ~= nil and change.demoted,
 			placing = change ~= nil and change.placing,
@@ -217,6 +247,47 @@ local function reward(player: Player, line: Line?, won: boolean, mvp: boolean): 
 			},
 		}
 	end)
+end
+
+-- What a leaver back for a lost end sees, as `reward`'s with nothing gained: his loss was counted when he left.
+local function unpaid(player: Player, line: Line?): any
+	local data = ProfileService.get(player)
+	if not data then
+		return nil
+	end
+	local hero = if line then line.hero else heroOf(player)
+	local accountLevel, accountInto, accountNeed = Account.level(data.Xp)
+	local passLevel, passInto, passNeed = Pass.level(data.Pass.Xp)
+	local ranked = MatchSetup.mode() == "Ranked"
+	return {
+		firstMatch = false,
+		left = true,
+		accountXp = 0,
+		passXp = 0,
+		boosted = false,
+		accountBefore = accountLevel,
+		account = { level = accountLevel, into = accountInto, need = accountNeed },
+		passBefore = passLevel,
+		pass = { level = passLevel, into = passInto, need = passNeed },
+		ranked = ranked,
+		rankBefore = rankView(data.Rank),
+		rank = rankView(data.Rank),
+		lp = 0,
+		refunded = 0,
+		promoted = false,
+		demoted = false,
+		placing = false,
+		placed = false,
+		placements = data.Rank.Placements,
+		mastery = {
+			hero = hero,
+			points = 0,
+			levelBefore = (Mastery.entry(data, hero)).Level,
+			marks = 0,
+			milestone = nil,
+			view = Mastery.view(Mastery.entry(data, hero)),
+		},
+	}
 end
 
 -- `player`'s mastery level of `hero`, for the others to see.
@@ -258,8 +329,38 @@ local function board(list: { Line }, winner: string, mvp: Line?): { any }
 	return rows
 end
 
+-- He left, came back and his team won: his leave counts for nothing.
+local function forgive(player: Player)
+	ProfileService.update(player, function(data)
+		local open = data.LeaverOpen
+		if not open or open.Match ~= game.PrivateServerId then
+			return
+		end
+		data.Leaver = open.Record
+		data.Rank = open.Rank
+		data.Stats.Games = open.Games
+		data.LeaverOpen = nil
+		data.LeaverTell = nil
+		TraceService.mark("leaver.forgiven", nil, player)
+	end)
+	settled[player.UserId] = nil
+	flagged[player.UserId] = nil
+end
+
+-- Whether `player`, on a team that lost, had a leaver of the match on his team from outside his party.
+local function leftBehind(player: Player, team: string): boolean
+	local party = MatchSetup.partyOf(player.UserId)
+	for id, theirs in flagged do
+		if theirs == team and id ~= player.UserId and not table.find(party, id) then
+			return true
+		end
+	end
+	return false
+end
+
 local function finish(winner: string)
 	over = true
+	MatchSetup.finished()
 	local list, mvp = lines(winner)
 	local started = Workspace:GetAttribute("MatchStart") or Workspace:GetServerTimeNow()
 	local ended = Workspace:GetAttribute("MatchEnd") or Workspace:GetServerTimeNow()
@@ -279,6 +380,12 @@ local function finish(winner: string)
 	}
 	-- Everyone is paid first, so the board shows each player's mastery after this match.
 	local paid: { { player: Player, line: Line?, team: string, won: boolean, mvp: boolean, got: any } } = {}
+	local long = base.duration >= Config.Leavers.Counts
+	for _, player in Players:GetPlayers() do
+		if settled[player.UserId] and returned[player.UserId] and player:GetAttribute("Team") == winner then
+			forgive(player)
+		end
+	end
 	for _, player in Players:GetPlayers() do
 		if not settled[player.UserId] then
 			settled[player.UserId] = true
@@ -291,12 +398,29 @@ local function finish(winner: string)
 			local team = player:GetAttribute("Team") or "Blue"
 			local won = team == winner
 			local isMvp = mvp ~= nil and mvp.actor == player
-			local got = reward(player, line, won, isMvp)
+			local got = reward(player, line, won, isMvp, long, not won and leftBehind(player, team))
 			local data = ProfileService.get(player)
 			if got and got.ranked and data then
 				Ladder.submit(player, data.Rank)
 			end
 			table.insert(paid, { player = player, line = line, team = team, won = won, mvp = isMvp, got = got })
+		elseif returned[player.UserId] and not results[player.UserId] then
+			-- Back for the end but his team lost: his loss stands, he sees the end with nothing for it.
+			local line: Line? = nil
+			for _, l in list do
+				if l.actor == player then
+					line = l
+				end
+			end
+			local got = unpaid(player, line)
+			table.insert(paid, {
+				player = player,
+				line = line,
+				team = player:GetAttribute("Team") or "Blue",
+				won = false,
+				mvp = false,
+				got = got,
+			})
 		end
 	end
 	base.players = board(list, winner, mvp)
@@ -318,21 +442,38 @@ local function finish(winner: string)
 	end
 end
 
--- A player who leaves a match from the queue before its end loses it, in Ranked as well.
+-- A player who leaves a match from the queue before its end (or is removed for being idle, LeaverService) loses it,
+-- in Ranked as well, and has a strike (Shared.Leavers); what it changed is kept (LeaverOpen) for finish to take back
+-- should he come back and his team win. A server shutting down strikes nobody.
 local function left(player: Player, data: Profile.Data)
-	if over or settled[player.UserId] or not MatchSetup.queued() then
+	if over or closing or settled[player.UserId] or not MatchSetup.queued() then
 		return
 	end
-	local phase = Workspace:GetAttribute("Phase")
-	if phase ~= "Draft" and phase ~= "Ready" and phase ~= "Buy" and phase ~= "Fight" then
+	-- From the loading screen on ("Waiting"), as League counts a leave from its loading screen.
+	if Workspace:GetAttribute("Phase") == "Ended" then
 		return
 	end
 	settled[player.UserId] = true
+	flagged[player.UserId] = player:GetAttribute("Team") or "Blue"
+	local now = os.time()
+	local ranked = MatchSetup.mode() == "Ranked"
+	data.LeaverOpen = {
+		Match = game.PrivateServerId,
+		Record = Leavers.copy(data.Leaver),
+		Rank = table.clone(data.Rank),
+		Games = data.Stats.Games,
+	}
 	data.Stats.Games += 1
-	if MatchSetup.mode() == "Ranked" then
-		Ranks.apply(data.Rank, false, against(player, data))
+	if ranked then
+		Ranks.apply(data.Rank, false, against(player, data), Leavers.lp(data.Leaver))
 		Ladder.submit(player, data.Rank)
+		if data.Promotion and data.Rank.Tier < data.Promotion.Tier then
+			data.Promotion = nil
+		end
 	end
+	local kind = Leavers.strike(data.Leaver, now, ranked)
+	data.LeaverTell = Leavers.told(data.Leaver, kind, now)
+	TraceService.mark("leaver.strike", { kind = kind, strikes = data.Leaver.Strikes, ranked = ranked }, player)
 end
 
 -- Sends `players` (one party) back to the lobby together.
@@ -376,7 +517,7 @@ local function back(players: { Player })
 	end
 end
 
--- Where `id`'s search stands: "Idle", "Searching" or "Found".
+-- Where `id`'s search stands: "Idle", "Delayed", "Searching" or "Found".
 local function searchOf(id: number): string
 	local group = groupOf[id]
 	return if group then QueueService.state(group[1]) else "Idle"
@@ -433,7 +574,7 @@ local function regroup(party: { number })
 		if not player or leaving[player] or state == "Found" then
 			continue
 		end
-		if state == "Searching" then
+		if state == "Searching" or state == "Delayed" then
 			current = groupOf[id]
 		end
 		if pressed[id] then
@@ -529,6 +670,14 @@ function MatchEnd.start()
 		sendAll()
 	end)
 	ProfileService.onLeaving(left)
+	Players.PlayerAdded:Connect(function(player)
+		if flagged[player.UserId] then
+			returned[player.UserId] = true
+		end
+	end)
+	game:BindToClose(function()
+		closing = true
+	end)
 	TeleportService.TeleportInitFailed:Connect(function(player)
 		if leaving[player] then
 			leaving[player] = nil

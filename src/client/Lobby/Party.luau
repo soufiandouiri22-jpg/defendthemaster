@@ -1,9 +1,10 @@
--- The party (design 10, Net.Party, server PartyService): the panel on the Play page with its leader, its members and
--- the empty places, where "+" invites. An invite goes to a player in this lobby, picked from a list, or to a Roblox
--- friend through Roblox's own invite (SocialService, which brings him into the party when he comes in). An invite
--- that comes in shows as a card to accept or decline. The leader starts the queue once every member says he is ready
--- (Party.setReady), and may remove members; a member may leave. The panel says it in words (LEADER, READY, NOT READY);
--- the crown and the ticks float over the heroes only (Lobby.Showcase; owner, 2026-11-29).
+-- The party (design 10, Net.Party, server PartyService). It lives in the hall, not in a panel (owner, 2026-12-07):
+-- its members stand on podiums beside the player under tags with their name, level, the leader's crown and the ready
+-- ticks, and its empty places stand there as ghost podiums with "+ INVITE" over them (Lobby.Showcase, Lobby.PlayPage).
+-- An invite goes to a player in this lobby, picked from a list, or to a Roblox friend through Roblox's own invite
+-- (SocialService, which brings him into the party when he comes in). An invite that comes in shows as a card to
+-- accept or decline. The leader starts the queue once every member says he is ready (Party.setReady), and may remove
+-- members from their tags; a member may leave under his card.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,7 +12,6 @@ local SocialService = game:GetService("SocialService")
 
 local Assets = require(ReplicatedStorage.Shared.Assets)
 local Config = require(ReplicatedStorage.Shared.Config)
-local Ranks = require(ReplicatedStorage.Shared.Ranks)
 local UiSound = require(script.Parent.Parent.UiSound)
 local UiStyle = require(script.Parent.Parent.UiStyle)
 local Widgets = require(script.Parent.Parent.Widgets)
@@ -20,7 +20,6 @@ local Party = {}
 
 local C = UiStyle.Colors
 local W = Widgets.Colors
-local ROW = 124
 
 export type Member = {
 	userId: number,
@@ -35,6 +34,7 @@ export type State = { leader: number, members: { Member } }
 local state: State = { leader = 0, members = {} }
 local changed = Instance.new("BindableEvent")
 local event: RemoteEvent
+local menu: any = nil
 
 function Party.state(): State
 	return state
@@ -254,123 +254,39 @@ local function invitation(gui: ScreenGui, from: number, name: string)
 	end)
 end
 
-function Party.build(page: Frame, api: any)
-	-- `page` is the Play page's column (PlayPage), the player's card above.
-	local outer, inner, body = Widgets.panel(
-		page,
-		UDim2.fromOffset(380, UiStyle.PartyHeight),
-		UDim2.new(0, 40, 0.5, UiStyle.SideTop + UiStyle.CardHeight * UiStyle.SideScale + UiStyle.SideGap),
-		nil,
-		"PARTY",
-		32
-	)
-	UiStyle.shrink(outer, UiStyle.SideScale)
-	local rows = UiStyle.frame(body, UDim2.new(1, -24, 1, -12), UDim2.fromOffset(12, 0))
-	rows.BackgroundTransparency = 1
-	Widgets.list(rows, "Vertical", 8)
-	local leave = Widgets.button(
-		inner,
-		"LEAVE",
-		"Cream",
-		UDim2.fromOffset(84, 34),
-		UDim2.new(1, -10, 0, 7),
-		Vector2.new(1, 0),
-		18
-	)
-	leave.Visible = false
-	leave.Activated:Connect(function()
-		event:FireServer("Leave")
-	end)
+-- Whether the player is in a party with others.
+function Party.together(): boolean
+	return state.leader ~= 0 and #state.members > 1
+end
 
-	local function draw()
-		for _, child in rows:GetChildren() do
-			if child:IsA("GuiObject") then
-				child:Destroy()
-			end
-		end
-		local members = state.members
-		if #members == 0 then
-			local me = Players.LocalPlayer
-			members = { { userId = me.UserId, name = me.DisplayName } }
-		end
-		local leaderId = if state.leader ~= 0 then state.leader else Players.LocalPlayer.UserId
-		for i = 1, Config.Queue.PartySize do
-			local member = members[i]
-			local row = UiStyle.frame(rows, UDim2.new(1, 0, 0, ROW))
-			row.LayoutOrder = i
-			row.BackgroundColor3 = W.Stripe
-			row.BackgroundTransparency = if i % 2 == 0 then 0.6 else 1
-			UiStyle.corner(row, 8)
-			if member then
-				Widgets.avatar(row, member.userId, 96, UDim2.new(0, 6, 0.5, 0), Vector2.new(0, 0.5))
-				local name = Widgets.label(row, member.name, 28, C.Ink, "Left")
-				name.Size = UDim2.new(1, -124, 0, 34)
-				name.Position = UDim2.fromOffset(116, 24)
-				name.TextTruncate = Enum.TextTruncate.AtEnd
-				local isLeader = member.userId == leaderId
-				local tag = if isLeader
-					then "LEADER"
-					elseif member.ready then "READY"
-					elseif state.leader ~= 0 then "NOT READY"
-					else (if member.shown then string.upper(Ranks.label(member.shown, member.division)) else "")
-				local sub = Widgets.label(
-					row,
-					tag,
-					22,
-					if isLeader then C.GoldDark elseif member.ready then W.Good else W.Muted,
-					"Left"
-				)
-				sub.Size = UDim2.new(1, -124, 0, 28)
-				sub.Position = UDim2.fromOffset(116, 62)
-				if
-					Party.isLeader()
-					and not isLeader
-					and member.userId ~= Players.LocalPlayer.UserId
-					and state.leader ~= 0
-				then
-					local kick = Widgets.button(
-						row,
-						"X",
-						"Cream",
-						UDim2.fromOffset(40, 40),
-						UDim2.new(1, -6, 0, 6),
-						Vector2.new(1, 0),
-						22
-					)
-					kick.Activated:Connect(function()
-						event:FireServer("Kick", member.userId)
-					end)
-				end
-			else
-				local plus = Widgets.button(
-					row,
-					"+",
-					"Dark",
-					UDim2.fromOffset(96, 96),
-					UDim2.new(0, 8, 0.5, 0),
-					Vector2.new(0, 0.5),
-					54
-				)
-				local text = Widgets.label(row, "INVITE", 30, C.Ink, "Left")
-				text.Size = UDim2.new(1, -130, 1, 0)
-				text.Position = UDim2.fromOffset(130, 0)
-				local enabled = Party.isLeader()
-				Widgets.enable(plus, enabled, "Dark")
-				plus.Activated:Connect(function()
-					if plus.Active then
-						invitePicker(api.gui, api)
-					end
-				end)
-			end
-		end
-		leave.Visible = state.leader ~= 0 and #state.members > 1
+-- Whether the player may invite: he leads (or is alone) and a place is free.
+function Party.canInvite(): boolean
+	return Party.isLeader() and #state.members < Config.Queue.PartySize
+end
+
+-- Opens the list of players to invite.
+function Party.invite()
+	if menu and Party.canInvite() then
+		invitePicker(menu.gui, menu)
 	end
+end
 
+-- Takes member `userId` out of the party; the leader's alone, the server checks.
+function Party.kick(userId: number)
+	event:FireServer("Kick", userId)
+end
+
+function Party.leave()
+	event:FireServer("Leave")
+end
+
+-- Listens to the party's server (PartyService): its state, invites that come in, its members' emotes and notices.
+function Party.start(api: any)
+	menu = api
 	event = ReplicatedStorage:WaitForChild("Net"):WaitForChild("Party") :: RemoteEvent
 	event.OnClientEvent:Connect(function(kind: string, payload: any, bad: boolean?)
 		if kind == "State" then
 			state = payload
-			draw()
 			changed:Fire()
 		elseif kind == "Invited" then
 			invitation(api.gui, payload.from, payload.name)
@@ -381,7 +297,6 @@ function Party.build(page: Frame, api: any)
 		end
 	end)
 	event:FireServer("Hello")
-	draw()
 end
 
 return Party

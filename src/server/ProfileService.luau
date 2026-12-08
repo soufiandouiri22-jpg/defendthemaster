@@ -68,7 +68,8 @@ local function publish(player: Player, data: Profile.Data)
 	end
 end
 
--- A new ranked season pays the season reward of the best tier `data` reached and lowers its rank; a new pass starts
+-- A new ranked season pays the season reward of the best tier `data` reached and lowers its rank (a promotion not yet
+-- crowned goes with it); a new pass starts
 -- its pass over (Shared.Pass).
 local function newSeason(data: Profile.Data)
 	local season = Config.Season.Number
@@ -83,6 +84,7 @@ local function newSeason(data: Profile.Data)
 		data.Gems += gems
 		Ranks.reset(rank)
 		rank.Season = season
+		data.Promotion = nil
 	end
 	Pass.refresh(data)
 end
@@ -145,6 +147,18 @@ local function testPass(data: Profile.Data)
 		data.Pass.Claimed = {}
 		data.Pass.Premium = false
 		data.Pass.PremiumClaimed = {}
+	end
+end
+
+-- In Studio with the Workspace attribute TestPromotion (a tier), every player comes in with that tier's promotion to
+-- see in the lobby (Lobby.Promotion), and with TestPlaced as well, as the end of his placements.
+local function testPromotion(data: Profile.Data)
+	local tier = Workspace:GetAttribute("TestPromotion")
+	if RunService:IsStudio() and typeof(tier) == "number" then
+		data.Promotion = {
+			Tier = math.clamp(math.floor(tier), 1, #Config.Ranked.Tiers),
+			Placed = Workspace:GetAttribute("TestPlaced") == true,
+		}
 	end
 end
 
@@ -236,6 +250,7 @@ local function load(player: Player)
 	allEmotes(player, profile.Data)
 	testEmotes(profile.Data)
 	testPass(profile.Data)
+	testPromotion(profile.Data)
 	sessions[player] = profile
 	player:SetAttribute("ProfileLoaded", true)
 	publish(player, profile.Data)

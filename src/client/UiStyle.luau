@@ -7,6 +7,7 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Touch = require(script.Parent.Touch)
 
 local UiStyle = {}
 
@@ -34,6 +35,14 @@ local C = UiStyle.Colors
 
 local REFERENCE = Vector2.new(1920, 1080)
 
+-- The scale `scaled` draws the design at on the screen now. Never under 0.55 with a mouse (a small window keeps it
+-- readable); by touch as small as a phone held sideways needs (some 0.36), as the design fills all of its 1080 height.
+function UiStyle.fit(): number
+	local camera = Workspace.CurrentCamera
+	local size = if camera then camera.ViewportSize else REFERENCE
+	return math.clamp(math.min(size.X / REFERENCE.X, size.Y / REFERENCE.Y), if Touch.on() then 0.3 else 0.55, 1.25)
+end
+
 -- Scales everything in `gui` so the 1920 by 1080 design fits the screen both ways: a narrower screen (a 16:10 laptop,
 -- a 4:3 tablet) shrinks it by its width, so the panels along the sides never crowd the middle; a wider one keeps the
 -- height's scale and only gains room in between.
@@ -41,9 +50,7 @@ function UiStyle.scaled(gui: ScreenGui)
 	local scale = Instance.new("UIScale")
 	scale.Parent = gui
 	local function fit()
-		local camera = Workspace.CurrentCamera
-		local size = if camera then camera.ViewportSize else REFERENCE
-		scale.Scale = math.clamp(math.min(size.X / REFERENCE.X, size.Y / REFERENCE.Y), 0.55, 1.25)
+		scale.Scale = UiStyle.fit()
 	end
 	fit()
 	Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(fit)
@@ -54,15 +61,6 @@ end
 
 -- The blocks along the bottom (the hero's panel, the ability bar) at this share of their drawn size.
 UiStyle.BottomScale = 0.76
--- The lobby's left column (the profile card, the party panel) at this share of its drawn size, so the party's heroes
--- behind the player stand clear of it.
-UiStyle.SideScale = 1
--- How high the lobby's profile card is drawn, the party panel under it.
-UiStyle.CardHeight = 240
-UiStyle.PartyHeight = 590
-UiStyle.SideGap = 14
--- The card's top, from the middle of the lobby's column, so the card and the panel stand centred in it.
-UiStyle.SideTop = -((UiStyle.CardHeight + UiStyle.PartyHeight) * UiStyle.SideScale + UiStyle.SideGap) / 2
 
 -- Draws `frame` at `scale` of its size, round its anchor point.
 function UiStyle.shrink(frame: GuiObject, scale: number)

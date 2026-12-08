@@ -12,6 +12,8 @@
 -- It sounds (UiSound) as the mouse passes over what can be clicked, as a card, slot or tab is chosen, as the board
 -- unrolls and rolls up, and as coins change hands, or a dull knock when what is asked cannot be done.
 -- Laid out on a 1920 x 1080 board, measured off the design (1024 x 576) at 1.875 times, drawn at SIZE of the screen.
+-- By touch (as Wild Rift's) a tap on the coins opens it (TouchHud), it fills the screen with its back button left of
+-- the tabs, and a tap chooses what the big buy button buys; the quick buy by the coins buys his build's next item (Shop.nextItem) without opening it.
 
 local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
@@ -24,6 +26,7 @@ local Assets = require(ReplicatedStorage.Shared.Assets)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Items = require(ReplicatedStorage.Shared.Items)
 local HeroCamera = require(script.Parent.HeroCamera)
+local Touch = require(script.Parent.Touch)
 local UiSound = require(script.Parent.UiSound)
 local UiStyle = require(script.Parent.UiStyle)
 
@@ -34,13 +37,18 @@ local BOARD = Vector2.new(1920, 1080)
 -- What the board's pieces cover (the back button's left to the item sheet's right, the plaque's top to the sheet's
 -- foot). Keep it in step when a piece moves past it.
 local DRAWN = { Min = Vector2.new(28, 9), Max = Vector2.new(1875, 1050) }
+-- By touch the back button stands left of the tabs, level with the first, as a phone's top left holds Roblox's own
+-- buttons, which no game can hide; the board then covers it too.
+local TOUCH_BACK = Vector2.new(-112, 168)
+local TOUCH_DRAWN = { Min = Vector2.new(TOUCH_BACK.X, DRAWN.Min.Y), Max = DRAWN.Max }
 -- Its middle sits midway between the foot of the score board's clock tab and the top of the ability bar, measured on
 -- screen when it opens (hudBand); until the HUD is there, HUD_TOP from the top and HUD_BOTTOM from the foot (in the
 -- HUD's 1080-high units). On a screen too low for SIZE it shrinks to keep HUD_MARGIN clear of both.
 local HUD_TOP, HUD_BOTTOM = 160, 155
 local HUD_MARGIN = 14
--- The board's share of the screen, so the arena shows round it.
+-- The board's share of the screen, so the arena shows round it; by touch of the whole screen.
 local SIZE = 0.8
+local TOUCH_SIZE = 0.94
 local TABS = {
 	{ id = "Recommended", icon = "Kingsbane" },
 	{ id = "Attack", icon = "IronSword" },
@@ -599,11 +607,12 @@ local function build()
 	catcher.BackgroundColor3 = Color3.new(0, 0, 0)
 	catcher.BackgroundTransparency = 0.7
 
+	local area = if Touch.on() then TOUCH_DRAWN else DRAWN
 	local board = UiStyle.frame(
 		gui,
 		UDim2.fromOffset(BOARD.X, BOARD.Y),
 		UDim2.new(0.5, 0, 0.5, (HUD_TOP - HUD_BOTTOM) / 2),
-		(DRAWN.Min + DRAWN.Max) / 2 / BOARD
+		(area.Min + area.Max) / 2 / BOARD
 	)
 	board.BackgroundTransparency = 1
 	local fit = Instance.new("UIScale")
@@ -612,6 +621,14 @@ local function build()
 		local camera = Workspace.CurrentCamera
 		local scale = gui:FindFirstChildOfClass("UIScale")
 		if not camera or not scale or scale.Scale <= 0 then
+			return
+		end
+		local drawn = area.Max - area.Min
+		if Touch.on() then
+			-- By touch as Wild Rift's: over the whole screen (clear of a notch), as large as the screen lets it be.
+			local view = camera.ViewportSize / scale.Scale
+			fit.Scale = math.min(1, TOUCH_SIZE * view.X / drawn.X, TOUCH_SIZE * view.Y / drawn.Y)
+			board.Position = UDim2.fromScale(0.5, 0.5)
 			return
 		end
 		fit.Scale = SIZE * math.min(1, camera.ViewportSize.X / scale.Scale / BOARD.X)
@@ -631,7 +648,8 @@ local function build()
 	end
 
 	-- The back button.
-	local back, backInner = panel(board, Vector2.new(122, 109), Vector2.new(28, 19), DARK_TOP, DARK_BOTTOM, 16, 6)
+	local backAt = if Touch.on() then TOUCH_BACK else Vector2.new(28, 19)
+	local back, backInner = panel(board, Vector2.new(122, 109), backAt, DARK_TOP, DARK_BOTTOM, 16, 6)
 	arrow(backInner, C.Cream, 64, UDim2.fromScale(0.5, 0.5))
 	local backButton = clickable(back)
 	hoverable(backButton)
@@ -948,6 +966,45 @@ function Shop.close()
 	showPrompts()
 end
 
+-- Opens the armory, or closes it when it is open (B; by touch a tap on the coins, TouchHud).
+function Shop.toggle()
+	if isOpen then
+		Shop.close()
+	else
+		Shop.open()
+	end
+end
+
+-- What the quick buy by the coins offers by touch, as Wild Rift's: the first item of his build (Items.build) that he
+-- neither carries nor has built into something he carries; nothing once his build is complete.
+function Shop.nextItem(): string?
+	local held: { [string]: boolean } = {}
+	local function hold(id: string)
+		if held[id] then
+			return
+		end
+		held[id] = true
+		local item = Config.Items[id]
+		for _, part in item and item.From or {} do
+			hold(part)
+		end
+	end
+	for _, slot in Items.bag(player) do
+		hold(slot.id)
+	end
+	for _, id in Items.build(hero()) do
+		if Config.Items[id] and not held[id] then
+			return id
+		end
+	end
+	return nil
+end
+
+-- Buys `id` from the quick buy, as the buy button does.
+function Shop.quickBuy(id: string)
+	buy(id)
+end
+
 -- The prompt at a stall (Workspace.Armories, ShopService) that opens the armory; only the hero's own team's show.
 local function addPrompt(anchor: Instance)
 	if not anchor:IsA("BasePart") then
@@ -1010,11 +1067,7 @@ function Shop.start()
 		if processed or input.KeyCode ~= Enum.KeyCode.B then
 			return
 		end
-		if isOpen then
-			Shop.close()
-		else
-			Shop.open()
-		end
+		Shop.toggle()
 	end)
 	RunService.RenderStepped:Connect(function()
 		if not isOpen then

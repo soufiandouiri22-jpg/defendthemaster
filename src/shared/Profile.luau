@@ -4,6 +4,7 @@
 -- coins of before the gems stay, unused.
 
 local Config = require(script.Parent.Config)
+local Leavers = require(script.Parent.Leavers)
 
 local Profile = {}
 
@@ -15,9 +16,33 @@ export type Settings = {
 	MenuMusic: boolean,
 	Shadows: boolean,
 	DamageNumbers: boolean,
+	-- Whether the chat shows at all, and whether he is in its ALL channel with the other team (client Chat, server
+	-- ChatService).
+	Chat: boolean,
+	AllChat: boolean,
 	-- The mouse's speed on the camera, as the slider stands (Preferences.sensitivity: the middle is the usual speed).
 	Sensitivity: number,
+	-- By touch (client TouchHud): a finger's speed on the camera, as Sensitivity; what a tap on an attack aims at
+	-- (TAP_AIM); whom it picks (TARGET); whether the joystick comes where the thumb lands (JOYSTICK); how far the
+	-- buttons stand in from the screen's sides (0 to 1); and where each button was moved to in the HUD editor, by its
+	-- id (TouchLayout), in the touch controls' units from its corner, with its size.
+	TouchSensitivity: number,
+	TapAim: string,
+	Target: string,
+	Joystick: string,
+	TouchEdge: number,
+	TouchLayout: { [string]: { X: number, Y: number, S: number } },
 }
+
+-- The choices of the settings that are words, the first each one's default.
+Profile.TAP_AIM = { "Auto", "Crosshair" }
+Profile.TARGET = { "Closest", "LowestShare", "LowestHealth" }
+Profile.JOYSTICK = { "Floating", "Fixed" }
+Profile.CHOICES = { TapAim = Profile.TAP_AIM, Target = Profile.TARGET, Joystick = Profile.JOYSTICK }
+-- The touch buttons the HUD editor moves (TouchLayout), how far from their corner and how much smaller or larger.
+Profile.TOUCH_BUTTONS = { "Joystick", "Attack", "M2", "E", "R", "Dash", "Jump", "Potion" }
+Profile.TOUCH_REACH = 2400
+Profile.TOUCH_SIZES = NumberRange.new(0.6, 1.6)
 
 export type Data = {
 	Coins: number,
@@ -44,6 +69,9 @@ export type Data = {
 	NewAt: number?,
 	LastHero: string,
 	Rank: any,
+	-- The new tier a match brought him (or the tier his placements ended in) that he has yet to see crowned in the
+	-- lobby (server MatchEnd, client Lobby.Promotion).
+	Promotion: { Tier: number, Placed: boolean }?,
 	Mastery: { [string]: any },
 	-- The pass he plays (Shared.Pass's number, 0 the test pass before the launch), his progress in it, whether he
 	-- bought its premium track and the rewards he claimed on each track.
@@ -57,6 +85,14 @@ export type Data = {
 	},
 	Stats: { Games: number, Wins: number, Kills: number, Deaths: number, Assists: number, Mvps: number },
 	Settings: Settings,
+	-- His record of leaving matches (Shared.Leavers), what his last leave left for its match to take back, and
+	-- whether he has yet to be told of his last strike.
+	Leaver: any,
+	LeaverOpen: any?,
+	LeaverTell: string?,
+	-- The match from the queue he is in, or left while it runs (MatchSetup): its server's PrivateServerId and the
+	-- access code to come back to it with (QueueService's Reconnect).
+	Match: { Id: string, Code: string, At: number }?,
 }
 
 function Profile.template(): Data
@@ -92,6 +128,7 @@ function Profile.template(): Data
 		Pass = { Number = 0, Xp = 0, Claimed = {}, BoostUntil = 0, Premium = false, PremiumClaimed = {} },
 		Stats = { Games = 0, Wins = 0, Kills = 0, Deaths = 0, Assists = 0, Mvps = 0 },
 		Settings = Profile.defaultSettings(),
+		Leaver = Leavers.new(),
 	}
 end
 
@@ -104,7 +141,15 @@ function Profile.defaultSettings(): Settings
 		MenuMusic = true,
 		Shadows = true,
 		DamageNumbers = true,
+		Chat = true,
+		AllChat = true,
 		Sensitivity = 0.5,
+		TouchSensitivity = 0.5,
+		TapAim = Profile.TAP_AIM[1],
+		Target = Profile.TARGET[1],
+		Joystick = Profile.JOYSTICK[1],
+		TouchEdge = 0,
+		TouchLayout = {},
 	}
 end
 

@@ -73,6 +73,13 @@ local CUES: { [string]: Cue } = {
 	-- A tip of the first matches done (Tips).
 	StepDone = { asset = Assets.MagicGlow, start = 0, length = 1.2, gain = 1.6 },
 
+	-- A new rank's emblem coming together (Lobby.Promotion, RankEmblem.ceremony): the magic drawn in as it springs
+	-- up, the orchestra as it lights up (its wings and crown come silently, no shimmer after it; owner, 2026-12-06),
+	-- and the click that takes it away.
+	PromoRise = { asset = Assets.PromoGather, start = 0.75, length = 1.3, gain = 2.4 },
+	PromoBlast = { asset = Assets.PromoOrchestra, start = 0, length = 5.5, gain = 1.6 },
+	PromoDone = { asset = Assets.UiSelect2, start = 0, length = 0.45, gain = 1.2 },
+
 	-- A sniper's scope coming to his eye, and his bullet striking a head (Scope).
 	ScopeIn = { asset = Assets.PowerClunk, start = 0, length = 0.3, gain = 0.6 },
 	Headshot = { asset = Assets.UiSelect, start = 0, length = 0.45, gain = 1.4 },
@@ -301,6 +308,12 @@ end
 -- `over` also while the loading screen is up, for a screen shown over it.
 function UiSound.play(name: string, volume: number?, pitch: number?, over: boolean?)
 	start(name, SoundService, volume, pitch, "Interface", over)
+end
+
+-- How many seconds the cue `name` plays, at its own pitch (0 for a cue without a length).
+function UiSound.length(name: string): number
+	local cue = CUES[name]
+	return cue and cue.length or 0
 end
 
 -- An announcement goes before every other sound (owner, 2026-10-30): the music and the effects sink to DUCK of

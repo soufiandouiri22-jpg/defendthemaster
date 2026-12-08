@@ -6,7 +6,7 @@
 -- attacking with M1 and M2 at anything, the dash, learning and using E and, from level 4, R; and the first time he dies, that B opens the armory while
 -- he waits. A tip done is saved in his profile (MenuService's HintSeen, data.SeenHints) and never shows again; one not
 -- done comes back in his next match. One he did already this match before it came (bought, attacked, dashed, learned
--- or used E or R) is saved without showing.
+-- or used E or R) is saved without showing. On a phone or tablet the same tips name what to tap (Touch).
 
 local Players = game:GetService("Players")
 local ReplicatedFirst = game:GetService("ReplicatedFirst")
@@ -24,6 +24,7 @@ local Path = require(script.Path)
 local HeroControls = require(script.Parent.HeroControls)
 local ProfileClient = require(script.Parent.ProfileClient)
 local Shop = require(script.Parent.Shop)
+local Touch = require(script.Parent.Touch)
 local UiStyle = require(script.Parent.UiStyle)
 
 local Tips = {}
@@ -152,7 +153,7 @@ end
 local TIPS: { Tip } = {
 	{
 		id = "Respawn",
-		task = "Press B to shop while you wait",
+		task = Touch.either("Press B to shop while you wait", "Tap your gold to shop while you wait"),
 		keys = { "B" },
 		whileDead = true,
 		ready = fighting,
@@ -173,6 +174,9 @@ local TIPS: { Tip } = {
 		skip = bought,
 		stage = function()
 			if player:GetAttribute("AtShop") == true and not Shop.isOpen() then
+				if Touch.on() then
+					return "Hold Open to enter the armory", nil
+				end
 				return "Hold F to open the armory", { "F" }
 			end
 			return "Walk to the armory", nil

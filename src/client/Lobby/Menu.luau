@@ -1,11 +1,12 @@
 -- The lobby's menu (designs 10 to 15 and 17) over the hall (Lobby.Showcase): the tab bar at the top (Play, Heroes,
 -- Shop, Pass, Ranked) with a back arrow on the left and the gems (to the shop) and the settings on the right, and under it the
 -- page of the chosen tab; the ladder (Leaderboard) opens from the Ranked page, the settings over everything. Away
--- from Play a dark veil lies over the hall. Notices (what the server answered) slide in under the tab bar; gems that
+-- from Play a dark veil lies over the hall and the chat is hidden (owner, 2026-12-08). Notices (what the server answered) slide in under the tab bar; gems that
 -- come in fly into the gems' pill (owner, 2026-11-30). A player
 -- without a hero starts on the welcome screen (Lobby.Welcome); becoming a hero there or on the heroes page plays his
 -- transformation on the podium (Showcase.transform) with the menu out of the way. After the player's first match
--- the Play page shows its one-time hints (Lobby.Hints).
+-- the Play page shows its one-time hints (Lobby.Hints); back from a match that brought a new tier, its ceremony comes
+-- over the menu first (Lobby.Promotion).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,7 +14,10 @@ local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
 
 local Assets = require(ReplicatedStorage.Shared.Assets)
+local Chat = require(script.Parent.Parent.Chat)
+local EmoteWheel = require(script.Parent.Parent.EmoteWheel)
 local HeroPreview = require(script.Parent.Parent.HeroPreview)
+local Pass = require(ReplicatedStorage.Shared.Pass)
 local Profile = require(ReplicatedStorage.Shared.Profile)
 local ProfileClient = require(script.Parent.Parent.ProfileClient)
 local UiSound = require(script.Parent.Parent.UiSound)
@@ -116,6 +120,12 @@ function Menu.start()
 	noticeText.ZIndex = 51
 	local noticeAt = 0
 
+	-- The pass level he had reached when he last opened the Pass page, and the PASS tab's NEW for rewards past it.
+	local passSeen = 0
+	local showPassNew: (visiting: boolean?) -> () = function() end
+	-- Lets the chat back once he is on the Play page again.
+	local chatBack: (() -> ())? = nil
+
 	local function go(name: string)
 		local module = PAGES[name] and script.Parent:FindFirstChild(PAGES[name])
 		if not module or name == current then
@@ -125,6 +135,15 @@ function Menu.start()
 			UiSound.play("Tab", 0.7)
 		end
 		current = name
+		if name == "Pass" then
+			showPassNew(true)
+		end
+		if name == "Play" and chatBack then
+			chatBack()
+			chatBack = nil
+		elseif name ~= "Play" and not chatBack then
+			chatBack = Chat.hold()
+		end
 		for page, frame in frames do
 			frame.Visible = page == name
 		end
@@ -222,9 +241,35 @@ function Menu.start()
 			end,
 		}
 
-	local _, select =
+	local tabBar, select =
 		Widgets.tabs(top, TABS, UDim2.fromOffset(760, 64), UDim2.new(0.5, 0, 0, 22), Vector2.new(0.5, 0), go)
 	setTab = select
+	-- The PASS tab says NEW while a level he reached holds a reward he has not claimed (Lobby.PassPage), till he opens
+	-- the page (owner, 2026-12-07); a level reached after that brings it back.
+	local passNew = EmoteWheel.newTag(tabBar:FindFirstChild("Pass", true) :: GuiObject, 24)
+	passNew.Visible = false
+	showPassNew = function(visiting: boolean?)
+		local data = ProfileClient.get()
+		if not data then
+			return
+		end
+		local reached = Pass.level(data.Pass.Xp)
+		if visiting then
+			passSeen = reached
+		end
+		local waiting = false
+		for l = passSeen + 1, reached do
+			local key = tostring(l)
+			if not data.Pass.Claimed[key] or (data.Pass.Premium and not data.Pass.PremiumClaimed[key]) then
+				waiting = true
+				break
+			end
+		end
+		passNew.Visible = waiting
+	end
+	ProfileClient.watch(function()
+		showPassNew(current == "Pass")
+	end)
 	back.Activated:Connect(function()
 		go(if current == "Leaderboard" then "Ranked" else "Play")
 	end)
@@ -302,6 +347,7 @@ function Menu.start()
 
 	go("Play")
 	require(script.Parent.Hints).start(gui)
+	require(script.Parent.Promotion).start(api)
 
 	-- A player without a hero yet starts on the welcome screen.
 	ProfileClient.watch(function(data)

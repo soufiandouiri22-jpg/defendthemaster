@@ -21,6 +21,9 @@ return {
 	-- The mouse pointer everywhere (client Pointer): a gold gauntlet pointing to the top-left, keyed from
 	-- Art/Icons/keyed/Pointer and cut close round it (Art/UI/Pointer/PointerGold_tight.png, 211 by 238).
 	Pointer = "rbxassetid://124420581695634",
+	-- The same as Roblox's own mouse shows it over the chat (client Pointer): 70 high as the gauntlet is drawn, its
+	-- fingertip in the middle of a 136 square (Art/UI/Pointer/PointerGold_system.png).
+	PointerSystem = "rbxassetid://77791542090276",
 	-- The tips' key prompts (client Tips.Prompts; GenerateImage keyed from Art/Icons/keyed/Tutorial into
 	-- Art/Icons/Tutorial, 256 square): an ivory keycap with a blank top for the letter over it, a wide one for Shift
 	-- and Space (sliced at KeyWideSlice to stretch), and the mouse with its left or right button lit gold.
@@ -153,6 +156,12 @@ return {
 	DeepThud = "rbxassetid://1843025759",
 	ZapAttack = "rbxassetid://9120985853",
 	Thunder = "rbxassetid://9116282875",
+	-- A new rank's ceremony in the lobby (Lobby.Promotion), the owner's picks on an audition board (2026-12-06), from
+	-- the same library (Docs/Third_Party.md): Pro Sound Effects' magic drawn in as the emblem comes together, APM's
+	-- orchestral hit "Bigger Than Big 9" as its gem lights up, and Roblox's second select click that takes it away.
+	PromoGather = "rbxassetid://9120747619",
+	PromoOrchestra = "rbxassetid://1846901578",
+	UiSelect2 = "rbxassetid://10066968815",
 	-- The crow's two caws as Kraeven's wings burst out for his ultimate: the last two of Dragon Studio's "Creepy Crow
 	-- Caw" (Pixabay 322991, Docs/Third_Party.md), cut and uploaded with Tools/upload_audio.py (owner's pick, 2026-11-20).
 	CrowCaw = "rbxassetid://113703778726136",

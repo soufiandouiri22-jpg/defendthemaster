@@ -12,21 +12,30 @@ local Workspace = game:GetService("Workspace")
 
 local Assets = require(ReplicatedStorage.Shared.Assets)
 local HeroKit = require(ReplicatedStorage.Shared.HeroKit)
+local Touch = require(script.Parent.Parent.Touch)
 
 local Path = {}
 
 local GOLD = Color3.fromRGB(255, 206, 74)
+-- By touch the line is laid lighter for a phone (MobileGraphics): its points twice as far apart over the same length,
+-- and without the faint glow under the whole way, a third as many beams.
+local touch = Touch.on()
 -- The line: how far apart its points lie, how many at most (so how long it is), how far before the player's feet it
 -- begins, and over how many studs it fades in there and out before the goal.
-local STEP, POINTS, FIRST = 1.5, 90, 1.5
+local STEP, POINTS, FIRST = if touch then 3 else 1.5, if touch then 45 else 90, 1.5
 local FADE_IN, FADE_OUT = 4, 5
 -- It is laid as these lines over each other, the core first: how wide each is, how strongly it shows, its colour, how
 -- much it glows and whether it is dashed.
 local LAYERS = {
 	{ Width = 0.7, Strength = 1, Color = Color3.fromRGB(255, 226, 120), Glow = 0.6, Dashed = true },
 	{ Width = 1.6, Strength = 0.55, Color = Color3.fromRGB(255, 176, 40), Glow = 0.3, Dashed = true },
-	{ Width = 2.8, Strength = 0.12, Color = Color3.fromRGB(255, 176, 40), Glow = 0.3, Dashed = false },
 }
+if not touch then
+	table.insert(
+		LAYERS,
+		{ Width = 2.8, Strength = 0.12, Color = Color3.fromRGB(255, 176, 40), Glow = 0.3, Dashed = false }
+	)
+end
 -- The dashes: how long each is, the gap after it, how softly its ends fade and how fast they march to the goal
 -- (studs a second). They are counted back from the goal, so they stay put on the sand as the player walks along them.
 local DASH, GAP, SOFT, MARCH = 1.8, 1, 0.35, 3

@@ -2,7 +2,7 @@
 -- (ReplicatedStorage[Key.Model], from Meshy) turns and bobs where it floats, with the boosts' warm light and glow from
 -- the floor (BoostView); while a hero carries it, a smaller one turns over his head, over his boost if he carries one
 -- too. Its carrier sees what lets the beast loose ("Press H to release Serpent", owner 2026-11-26) while no other
--- beast is about, and that key lets it loose (Net.SerpentRelease). Without its model yet it floats as a gold ball.
+-- beast is about, and that key lets it loose (Net.SerpentRelease); on touch the prompt is tapped instead. Without its model yet it floats as a gold ball.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -15,6 +15,7 @@ local Boosts = require(ReplicatedStorage.Shared.Boosts)
 local Config = require(ReplicatedStorage.Shared.Config)
 local BoostView = require(script.Parent.BoostView)
 local Prompts = require(script.Parent.Tips.Prompts)
+local Touch = require(script.Parent.Touch)
 local UiStyle = require(script.Parent.UiStyle)
 
 local KeyView = {}
@@ -84,7 +85,7 @@ local function beastAbout(): boolean
 	return beast ~= nil and beast:GetAttribute("Phase") ~= "Dead"
 end
 
-local function prompt(): ScreenGui
+local function prompt(): (ScreenGui, Frame?)
 	local gui = UiStyle.screen("SerpentKey", Players.LocalPlayer:WaitForChild("PlayerGui"), 5)
 	gui.Enabled = false
 	local plate = UiStyle.frame(gui, UDim2.fromOffset(0, PLATE), UDim2.new(0.5, 0, 1, -BOTTOM), Vector2.new(0.5, 1))
@@ -108,11 +109,17 @@ local function prompt(): ScreenGui
 		label.Size = UDim2.fromOffset(0, PLATE)
 		label.LayoutOrder = order
 	end
+	if Touch.on() then
+		-- The plate itself is what is tapped.
+		plate.Active = true
+		words("TAP TO RELEASE " .. string.upper(Config.Beast.Name), 1)
+		return gui, plate
+	end
 	words("PRESS", 1)
 	local key = Prompts.key(plate, KEY.Press.Name, KEYCAP)
 	key.frame.LayoutOrder = 2
 	words("TO RELEASE " .. string.upper(Config.Beast.Name), 3)
-	return gui
+	return gui, nil
 end
 
 function KeyView.start()
@@ -132,7 +139,7 @@ function KeyView.start()
 	end
 	local floatingHalf = half(floating)
 	local wornHalf = half(worn)
-	local gui = prompt()
+	local gui, plate = prompt()
 	local angle = 0
 
 	local function mine(): boolean
@@ -145,6 +152,15 @@ function KeyView.start()
 			release:FireServer()
 		end
 	end)
+	if plate then
+		plate.InputBegan:Connect(function(input)
+			local tapped = input.UserInputType == Enum.UserInputType.Touch
+				or input.UserInputType == Enum.UserInputType.MouseButton1
+			if tapped and mine() and not beastAbout() then
+				release:FireServer()
+			end
+		end)
+	end
 
 	RunService.RenderStepped:Connect(function(dt)
 		angle = (angle + TURN * dt) % 360

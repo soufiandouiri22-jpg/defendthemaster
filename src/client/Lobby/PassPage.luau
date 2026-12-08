@@ -502,7 +502,9 @@ function PassPage.build(page: Frame, api: any)
 				claim.Active = false
 				local hero = reward.Hero
 				local owned = hero ~= nil and Profile.owns(data, hero)
-				api.gemsFrom(box)
+				if reward.Gems or owned then
+					api.gemsFrom(box)
+				end
 				local answer = api.ask("Claim", level, trackName)
 				if answer.ok then
 					UiSound.play("LevelUp", 0.6)

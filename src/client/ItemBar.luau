@@ -1,6 +1,8 @@
 -- The hero's items in the HUD, right of the ability bar: the six slots of his bag in two rows of three on a parchment
 -- panel (Shared.Items), a potion with how many he carries and the Q that drinks one (Net.Shop "Drink"); while a potion
--- heals, its slot fills with green from the top for the time it has left. A potion drunk pops its cork.
+-- heals, its slot fills with green from the top for the time it has left. A potion drunk pops its cork. By touch the
+-- bag is one row of larger slots in the middle of the HUD's dock (Hud.dock), without the Q: the potion button beside
+-- the attack buttons drinks one (TouchHud, ItemBar.drink).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -10,16 +12,20 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Hud = require(script.Parent.Hud)
 local Items = require(ReplicatedStorage.Shared.Items)
+local Touch = require(script.Parent.Touch)
 local UiSound = require(script.Parent.UiSound)
 local UiStyle = require(script.Parent.UiStyle)
 
 local ItemBar = {}
 
 local C = UiStyle.Colors
-local SLOT = 72
-local GAP = 8
-local COLUMNS = 3
+local touch = Touch.on()
+-- By touch one row, in the middle of the HUD's dock (Hud.dock), its slots as large as the dock's height lets them.
+local SLOT = if touch then 66 else 72
+local GAP = if touch then 6 else 8
+local COLUMNS = if touch then Config.Shop.Slots else 3
 -- The ability bar's half width and its gap to this panel, in the bottom blocks' drawn pixels.
 local BESIDE = 307 + 16
 local SLOT_TOP = Color3.fromRGB(250, 238, 206)
@@ -54,6 +60,11 @@ local function drink()
 	end
 end
 
+-- Drinks a potion, when he carries one (the Q, the touch potion button).
+function ItemBar.drink()
+	drink()
+end
+
 local function show()
 	local bag = Items.bag(player)
 	for i, s in slots do
@@ -66,7 +77,7 @@ local function show()
 		local potion = item ~= nil and item.Potion == true
 		s.badge.Visible = held ~= nil and (held.count > 1 or potion)
 		s.count.Text = if held then tostring(held.count) else ""
-		s.key.Visible = potion
+		s.key.Visible = potion and not Touch.on()
 	end
 end
 
@@ -125,15 +136,16 @@ function ItemBar.start()
 	local rows = math.ceil(Config.Shop.Slots / COLUMNS)
 	local width = COLUMNS * (SLOT + GAP) + GAP
 	local height = rows * (SLOT + GAP) + GAP
+	local dockAt, dockAnchor = Hud.dock("Bag")
 	local outer, inner = UiStyle.panel(
 		gui,
 		UDim2.fromOffset(width + 10, height + 10),
-		UDim2.new(0.5, BESIDE * UiStyle.BottomScale, 1, -18),
-		Vector2.new(0, 1),
+		if touch then dockAt else UDim2.new(0.5, BESIDE * UiStyle.BottomScale, 1, -18),
+		if touch then dockAnchor else Vector2.new(0, 1),
 		14,
 		5
 	)
-	UiStyle.shrink(outer, UiStyle.BottomScale)
+	UiStyle.shrink(outer, if touch then Hud.DOCK.scale else UiStyle.BottomScale)
 	inner.Name = "Bag"
 	for i = 1, Config.Shop.Slots do
 		slots[i] = slot(inner, i)

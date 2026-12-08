@@ -161,6 +161,7 @@ local function build()
 	screen.Name = "Scope"
 	screen.ResetOnSpawn = false
 	screen.IgnoreGuiInset = true
+	screen.ScreenInsets = Enum.ScreenInsets.None
 	screen.DisplayOrder = 5
 	screen.Parent = player:WaitForChild("PlayerGui")
 

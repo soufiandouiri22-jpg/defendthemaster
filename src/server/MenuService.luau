@@ -1,7 +1,7 @@
 -- What the menu asks of the server (Net.Menu, a RemoteFunction answering { ok, error?, ... }): buying a hero for gems
 -- (Shared.HeroShop), choosing the favourite for the podium, claiming a reward of the season pass (Shared.Pass), filling
--- the emote wheel's slots (Profile.wheel) and marking new emotes seen, marking the one-time tips seen, saving the
--- settings, and reading the ladder (Ladder). The server checks everything; the client only shows the answer and
+-- the emote wheel's slots (Profile.wheel) and marking new emotes seen, marking the one-time tips and a promotion seen,
+-- saving the settings, and reading the ladder (Ladder). The server checks everything; the client only shows the answer and
 -- the new data (ProfileService). Settings are saved in a match too.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -130,6 +130,14 @@ local function hintSeen(player: Player, id: any): Answer
 	end) or fail("Your data is still loading.")
 end
 
+-- Marks the promotion he was crowned with in the lobby (Lobby.Promotion) seen.
+local function promotionSeen(player: Player): Answer
+	return ProfileService.update(player, function(data): Answer
+		data.Promotion = nil
+		return { ok = true }
+	end) or fail("Your data is still loading.")
+end
+
 local function settings(player: Player, values: any): Answer
 	if typeof(values) ~= "table" then
 		return fail("Bad settings.")
@@ -141,9 +149,32 @@ local function settings(player: Player, values: any): Answer
 			local value = values[key]
 			if typeof(default) == "number" and typeof(value) == "number" and value == value then
 				saved[key] = math.clamp(math.round(value * 100) / 100, 0, 1)
-			elseif typeof(default) == "boolean" and typeof(value) == "boolean" then
+			elseif
+				typeof(default) == "boolean" and typeof(value) == "boolean"
+				or typeof(default) == "string" and table.find(Profile.CHOICES[key] or {}, value)
+			then
 				saved[key] = value
 			end
+		end
+		-- Only the editor's buttons, each with its place in reach and its size in range.
+		local layout = values.TouchLayout
+		if typeof(layout) == "table" then
+			local kept = {}
+			local sizes = Profile.TOUCH_SIZES
+			for _, id in Profile.TOUCH_BUTTONS do
+				local spot = layout[id]
+				if typeof(spot) == "table" then
+					local x, y, s = tonumber(spot.X), tonumber(spot.Y), tonumber(spot.S)
+					if x and y and s and x == x and y == y and s == s then
+						kept[id] = {
+							X = math.clamp(math.round(x), 0, Profile.TOUCH_REACH),
+							Y = math.clamp(math.round(y), 0, Profile.TOUCH_REACH),
+							S = math.clamp(math.round(s * 100) / 100, sizes.Min, sizes.Max),
+						}
+					end
+				end
+			end
+			saved.TouchLayout = kept
 		end
 		return { ok = true }
 	end) or fail("Your data is still loading.")
@@ -166,6 +197,7 @@ local ACTIONS: { [string]: (player: Player, ...any) -> Answer } = {
 	EmoteSlot = emoteSlot,
 	EmotesSeen = emotesSeen,
 	HintSeen = hintSeen,
+	PromotionSeen = promotionSeen,
 	Settings = settings,
 	Ladder = ladder,
 }

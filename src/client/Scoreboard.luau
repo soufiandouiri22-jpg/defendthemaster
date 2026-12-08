@@ -2,8 +2,10 @@
 -- the top each team's crown and score round the match's clock, then the blue and the red team, a row per hero
 -- (the server's ScoreService, ReplicatedStorage.Scores): his portrait in his team's ring with his level, greyed with
 -- the seconds until he is back while he is dead; his name (the hero's for a bot); the six slots of his bag; and his
--- kills, deaths and assists. The player's own row is gold. It stands in for Roblox's player list, which Tab opened.
--- It rustles like paper as it opens.
+-- kills, deaths and assists. The player's own row is gold; another player's has MUTE, which keeps his messages out of
+-- the chat (Chat.setMuted), and the mouse is free while the board is open to click it. It stands in for Roblox's
+-- player list, which Tab opened. It rustles like paper as it opens. By touch its button in the top right opens and
+-- closes it (TouchHud, Scoreboard.toggle).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,6 +17,8 @@ local Workspace = game:GetService("Workspace")
 local Assets = require(ReplicatedStorage.Shared.Assets)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Items = require(ReplicatedStorage.Shared.Items)
+local Chat = require(script.Parent.Chat)
+local HeroCamera = require(script.Parent.HeroCamera)
 local Side = require(script.Parent.Side)
 local UiSound = require(script.Parent.UiSound)
 local UiStyle = require(script.Parent.UiStyle)
@@ -23,6 +27,13 @@ local Scoreboard = {}
 
 local C = UiStyle.Colors
 local player = Players.LocalPlayer
+local opener: (shown: boolean) -> () = function(_shown: boolean) end
+local isOpen = false
+
+-- Opens the board, or closes it when it is open.
+function Scoreboard.toggle()
+	opener(not isOpen)
+end
 
 -- The board is laid out at these sizes and drawn at SCALE of them.
 local SCALE = 0.8
@@ -41,6 +52,9 @@ local SLOT_TOP, SLOT_BOTTOM = Color3.fromRGB(250, 238, 206), Color3.fromRGB(222,
 local EMPTY_TOP, EMPTY_BOTTOM = Color3.fromRGB(150, 118, 80), Color3.fromRGB(118, 90, 60)
 local ROW_TOP, ROW_BOTTOM = Color3.fromRGB(255, 249, 232), Color3.fromRGB(240, 224, 186)
 local OWN_TOP, OWN_BOTTOM = Color3.fromRGB(255, 234, 160), Color3.fromRGB(240, 196, 98)
+-- The MUTE button at the end of another player's hero line (Chat.setMuted), red while he is muted.
+local MUTE_WIDTH = 72
+local MUTE_OFF, MUTE_ON = Color3.fromRGB(120, 90, 60), Color3.fromRGB(196, 58, 44)
 local SLASH = string.format('<font color="#%s"> / </font>', C.GoldDark:ToHex())
 
 type Slot = { frame: Frame, gradient: UIGradient, icon: ImageLabel, badge: Frame, count: TextLabel }
@@ -54,6 +68,9 @@ type Row = {
 	wait: TextLabel,
 	name: TextLabel,
 	hero: TextLabel,
+	mute: TextButton,
+	muteLabel: TextLabel,
+	userId: number,
 	slots: { Slot },
 	kda: TextLabel,
 }
@@ -131,6 +148,20 @@ local function row(parent: Instance): Row
 	hero.Size = UDim2.fromOffset(NAME_WIDTH, 22)
 	hero.Position = UDim2.fromOffset(NAME_X, 36)
 
+	local mute = Instance.new("TextButton")
+	mute.Text = ""
+	mute.AutoButtonColor = false
+	mute.BorderSizePixel = 0
+	mute.BackgroundColor3 = MUTE_OFF
+	mute.Size = UDim2.fromOffset(MUTE_WIDTH, 22)
+	mute.Position = UDim2.fromOffset(NAME_X + NAME_WIDTH - MUTE_WIDTH, 36)
+	mute.Visible = false
+	mute.Parent = frame
+	UiStyle.corner(mute, UDim.new(0.5, 0))
+	UiStyle.stroke(mute, C.Edge, 1.5)
+	local muteLabel = UiStyle.text(mute, "MUTE", 15, C.Cream)
+	muteLabel.Size = UDim2.fromScale(1, 1)
+
 	local slots = {}
 	for i = 1, Config.Shop.Slots do
 		slots[i] = slot(frame, i)
@@ -143,7 +174,7 @@ local function row(parent: Instance): Row
 	kda.Size = UDim2.fromOffset(KDA_WIDTH, ROW)
 	kda.Position = UDim2.new(1, -18, 0.5, 0)
 
-	return {
+	local r: Row = {
 		frame = frame,
 		gradient = gradient,
 		edge = edge,
@@ -153,9 +184,25 @@ local function row(parent: Instance): Row
 		wait = wait,
 		name = name,
 		hero = hero,
+		mute = mute,
+		muteLabel = muteLabel,
+		userId = 0,
 		slots = slots,
 		kda = kda,
 	}
+	mute.Activated:Connect(function()
+		if r.userId ~= 0 then
+			UiSound.play("Tab", 0.6)
+			Chat.setMuted(r.userId, not Chat.isMuted(r.userId))
+		end
+	end)
+	return r
+end
+
+local function paintMute(r: Row)
+	local on = Chat.isMuted(r.userId)
+	r.mute.BackgroundColor3 = if on then MUTE_ON else MUTE_OFF
+	r.muteLabel.Text = if on then "MUTED" else "MUTE"
 end
 
 local function show(r: Row, entry: Instance, team: string)
@@ -184,6 +231,10 @@ local function show(r: Row, entry: Instance, team: string)
 	local bot = name == nil or name == ""
 	r.name.Text = if bot then hero or "" else name
 	r.hero.Text = if bot then "Bot" else hero or ""
+	local userId = entry:GetAttribute("Player")
+	r.userId = if type(userId) == "number" and userId > 0 and not own then userId else 0
+	r.mute.Visible = r.userId ~= 0
+	paintMute(r)
 
 	local bag = Items.bag(entry :: any)
 	for i, s in r.slots do
@@ -318,6 +369,8 @@ function Scoreboard.start()
 		outer.Size = UDim2.fromOffset(WIDTH, y - TEAM_GAP + PAD + 12)
 	end
 
+	-- The mouse is free while it is open, for its MUTE buttons.
+	local release: (() -> ())? = nil
 	local function open(shown: boolean)
 		if gui.Enabled == shown then
 			return
@@ -325,9 +378,15 @@ function Scoreboard.start()
 		if shown then
 			update()
 			UiSound.play("Scoreboard")
+			release = HeroCamera.free()
+		elseif release then
+			release()
+			release = nil
 		end
 		gui.Enabled = shown
+		isOpen = shown
 	end
+	opener = open
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if input.KeyCode == Enum.KeyCode.Tab and not processed then
 			open(true)

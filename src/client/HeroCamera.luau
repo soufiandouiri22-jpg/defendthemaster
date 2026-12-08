@@ -3,7 +3,9 @@
 -- The scroll wheel zooms; through a sniper's scope (HeroCamera.scope) it looks from his eyes, zoomed in. HeroCamera.aim() is the point under the crosshair (far along the look at the sky), up and
 -- down too, which every attack aims at (owner, 2026-10-29): a shot or swing hits what the crosshair is on. While his
 -- hero is dead it follows his killer until he is back (watch), the mouse still turning it; once the one it follows falls
--- too, a living enemy hero picked at random (owner, 2026-11-03).
+-- too, a living enemy hero picked at random (owner, 2026-11-03). By touch a finger dragged over the screen turns it
+-- instead of the mouse (HeroCamera.turn, from TouchHud), and a tap's aim assist may hold the aim on a foe for an attack
+-- (HeroCamera.assist).
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -13,11 +15,14 @@ local Workspace = game:GetService("Workspace")
 
 local HeroKit = require(game:GetService("ReplicatedStorage").Shared.HeroKit)
 local Preferences = require(script.Parent.Preferences)
+local Touch = require(script.Parent.Touch)
 
 local HeroCamera = {}
 
--- Degrees the camera turns per pixel the mouse moves, at the usual speed (the player's own: Preferences.sensitivity).
+-- Degrees the camera turns per pixel the mouse moves, at the usual speed (the player's own: Preferences.sensitivity),
+-- and per point a finger moves over a touch screen (Preferences.touchSensitivity).
 local SENSITIVITY = 0.22
+local TOUCH_SENSITIVITY = 0.32
 local PITCH_MIN, PITCH_MAX = -55, 35
 local ZOOM_MIN, ZOOM_MAX = 7, 20
 -- Where the camera looks from, relative to the root part: over the right shoulder, a little up.
@@ -40,6 +45,8 @@ local yaw, pitch, zoom = 0, -12, 12
 local aimPoint = Vector3.zero
 local aimInstance: Instance? = nil
 local enabled = true
+-- How many hold the mouse free (HeroCamera.free).
+local frees = 0
 local shakeStrength, shakeTime, shakeLeft = 0, 0, 0
 -- How far the camera has moved from where it was to the one it follows now (0 to 1), over FOLLOW_EASE seconds.
 local following = 0
@@ -106,8 +113,23 @@ local function aimIgnore(character: Model): { Instance }
 	return ignore
 end
 
+-- What a tap's aim assist holds the aim on (HeroCamera.assist): a point and the foe there, or nothing.
+local assist: (() -> (Vector3?, Instance?))? = nil
+
 function HeroCamera.aim(): Vector3
+	if assist then
+		local at = assist()
+		if at then
+			return at
+		end
+	end
 	return aimPoint
+end
+
+-- Lets `provider` hold the aim, while it gives a point, on that point instead of the one under the crosshair, and
+-- the target on what it gives with it (TouchAim: a foe locked by a tap); nil lets the crosshair aim again.
+function HeroCamera.assist(provider: (() -> (Vector3?, Instance?))?)
+	assist = provider
 end
 
 -- While `test` says so (his attack plays, HeroControls), the hero turns to the point under the crosshair, as every
@@ -119,11 +141,46 @@ end
 
 -- The instance under the crosshair (a part of a character or a minion's view), if any.
 function HeroCamera.target(): Instance?
+	if assist then
+		local at, instance = assist()
+		if at then
+			return instance
+		end
+	end
 	return aimInstance
+end
+
+-- The point and what is under the crosshair itself, whatever the aim assist holds.
+function HeroCamera.crosshair(): (Vector3, Instance?)
+	return aimPoint, aimInstance
 end
 
 function HeroCamera.yaw(): number
 	return yaw
+end
+
+function HeroCamera.pitch(): number
+	return pitch
+end
+
+-- Turns the camera `dx` and `dy` points' worth of a finger's drag (TouchHud), as the mouse turns it.
+function HeroCamera.turn(dx: number, dy: number)
+	if not enabled then
+		return
+	end
+	local zoomed = if scoping > 0 then Workspace.CurrentCamera.FieldOfView / NORMAL_FOV else 1
+	local speed = TOUCH_SENSITIVITY * Preferences.touchSensitivity() * zoomed
+	yaw -= dx * speed
+	pitch = math.clamp(pitch - dy * speed, PITCH_MIN, PITCH_MAX)
+end
+
+-- Turns the camera by `degreesYaw` and `degreesPitch` (the touch aim's pull towards a foe, TouchAim).
+function HeroCamera.turnBy(degreesYaw: number, degreesPitch: number)
+	if not enabled then
+		return
+	end
+	yaw += degreesYaw
+	pitch = math.clamp(pitch + degreesPitch, PITCH_MIN, PITCH_MAX)
 end
 
 -- Shakes the camera for `duration` seconds, `strength` studs at first and fading out.
@@ -146,9 +203,28 @@ function HeroCamera.setEnabled(on: boolean)
 	enabled = on
 end
 
--- Whether the camera has the mouse (no menu open).
+-- Whether the camera has the mouse (no menu open, nothing holding it free).
 function HeroCamera.isEnabled(): boolean
-	return enabled
+	return enabled and frees == 0
+end
+
+-- Whether a menu has the camera (the shop, the emote wheel, the versus and end screens), apart from what only frees
+-- the mouse (the chat, the scoreboard).
+function HeroCamera.held(): boolean
+	return not enabled
+end
+
+-- Lets the mouse go until the returned function is called, beside the menus' setEnabled, so the chat and the
+-- scoreboard (client Chat, Scoreboard) can free it while the shop has it free too without either taking it back.
+function HeroCamera.free(): () -> ()
+	frees += 1
+	local done = false
+	return function()
+		if not done then
+			done = true
+			frees -= 1
+		end
+	end
 end
 
 local function rootOf(model: Model): BasePart?
@@ -253,10 +329,12 @@ local function update(dt: number)
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	-- Held only by a hero with no menu open: without one (the draft, the end of a match) the mouse is free.
-	UserInputService.MouseBehavior = if enabled
+	-- Held only by a hero with no menu open: without one (the draft, the end of a match) the mouse is free. By touch
+	-- there is no mouse to hold.
+	UserInputService.MouseBehavior = if HeroCamera.isEnabled()
 			and root
 			and humanoid
+			and not Touch.on()
 		then Enum.MouseBehavior.LockCenter
 		else Enum.MouseBehavior.Default
 	if not root or not humanoid then
@@ -356,7 +434,7 @@ local function update(dt: number)
 		humanoid.AutoRotate = false
 		local _, current, _ = root.CFrame:ToEulerAnglesYXZ()
 		local goal = math.rad(yaw)
-		local toAim = HeroKit.flat(aimPoint - root.Position)
+		local toAim = HeroKit.flat(HeroCamera.aim() - root.Position)
 		if facingAim and facingAim() and toAim.Magnitude > 1 then
 			goal = math.atan2(-toAim.X, -toAim.Z)
 		end
@@ -393,7 +471,12 @@ end
 
 function HeroCamera.start()
 	UserInputService.InputChanged:Connect(function(input, processed)
-		if input.UserInputType == Enum.UserInputType.MouseMovement and enabled then
+		-- A touch screen's fingers turn it through HeroCamera.turn alone.
+		if
+			input.UserInputType == Enum.UserInputType.MouseMovement
+			and HeroCamera.isEnabled()
+			and (UserInputService.MouseEnabled or not Touch.on())
+		then
 			-- Through a scope the mouse turns the view as much less as it is zoomed.
 			local zoomed = if scoping > 0 then Workspace.CurrentCamera.FieldOfView / NORMAL_FOV else 1
 			local speed = SENSITIVITY * Preferences.sensitivity() * zoomed

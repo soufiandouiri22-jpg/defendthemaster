@@ -234,6 +234,15 @@
 			},
 			"Memory": {
 				"$path": "src/first/Memory.luau"
+			},
+			"Orientation": {
+				"$path": "src/first/Orientation.luau"
+			}
+		},
+		"StarterGui": {
+			"$ignoreUnknownInstances": true,
+			"$properties": {
+				"ScreenOrientation": "Sensor"
 			}
 		},
 		"StarterPlayer": {

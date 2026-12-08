@@ -16,8 +16,9 @@ local LobbyBuilder = {}
 -- The hall's walls stand this far behind the podium, this high, and reach this far to each side: far enough back for
 -- the party's podiums behind his (owner, 2026-11-29).
 local WALL_BACK, WALL_HEIGHT, WALL_REACH = 39, 30, 75
--- The throne and its dais, this much bigger than the kit's, so they stand as large with the camera further back.
-local THRONE = 1.35
+-- The throne and its dais, this much bigger than the kit's: small enough to stand clear behind the party's back
+-- podium (owner, 2026-12-07).
+local THRONE = 1.05
 local PILLAR_SINK = 0.35
 local STONE = Color3.fromRGB(92, 78, 66)
 local PLINTH = Color3.fromRGB(70, 60, 52)
@@ -25,11 +26,12 @@ local FLOOR = Color3.fromRGB(88, 74, 62)
 local CARPET = Color3.fromRGB(122, 26, 30)
 -- Where the camera stands and looks, from the podium's foot; with friends in his party, further back and higher.
 local CAMERA, FOCUS = Vector3.new(0, 4.6, 15), Vector3.new(0, 3.7, 0)
-local PARTY_CAMERA, PARTY_FOCUS = Vector3.new(0, 6.4, 19), Vector3.new(0, 3.9, -3)
--- The party's podiums behind his, in the order its members fill them: left, back right, right; each a copy of his pad
--- this much smaller (Lobby.Showcase puts them up).
-local FRIEND_SPOTS = { Vector3.new(-7.5, 0, -8.3), Vector3.new(6, 0, -15), Vector3.new(9.5, 0, -8.3) }
-local FRIEND_SCALE = 0.75
+local PARTY_CAMERA, PARTY_FOCUS = Vector3.new(0, 7, 21), Vector3.new(0, 4, -5)
+-- The party's podiums beside his, in the order its members fill them: left, right, and further back between the left
+-- one and his (owner, 2026-12-07: beside him, clear of the menu's corners and off the throne's carpet, 5 wide); each
+-- a copy of his pad this much smaller (Lobby.Showcase puts them up).
+local FRIEND_SPOTS = { Vector3.new(-8.5, 0, -8), Vector3.new(8.5, 0, -8), Vector3.new(-7, 0, -18) }
+local FRIEND_SCALE = 0.85
 
 export type Hall = { map: Folder, showcase: CFrame }
 

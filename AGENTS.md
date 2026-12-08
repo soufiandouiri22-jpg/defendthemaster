@@ -93,7 +93,9 @@ shop (08), cursors (09). Talk to the owner in Dutch.
   background ... no shadow, no gradient, no texture, no vignette, nothing else in the image". Then
   `python3 Tools/key_icons.py <drawing> <out.png> [--glow] [--like <icon of the set>]` (`--glow` for soft slashes,
   smoke and trails) and `--check`; the green drawings stay in `Art/Icons/keyed/<set>/`. Every ability icon shows
-  what that ability does in the hero's kit.
+  what that ability does in the hero's kit. The ranked emblems are drawn that way whole and again in parts (body,
+  wings, crown) and built into layers by `python3 Tools/rank_crests.py`, which checks them; after changing a tier's
+  `Crest` in `Config.Ranked.Tiers`, `python3 Tools/rank_crests.py --check`.
 - A hero's attacks and poses are always chosen in a showroom in Play (owner, 2026-10-31: "dit moet onze standaard
   werkwijze worden"), never from dolls in Edit or from screenshots: the owner walks his own character over a platform
   high above the test ground between one clone of the hero per motion, each repeating it under a label with its

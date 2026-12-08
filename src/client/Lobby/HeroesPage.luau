@@ -17,6 +17,7 @@ local Pass = require(ReplicatedStorage.Shared.Pass)
 local Profile = require(ReplicatedStorage.Shared.Profile)
 local HeroPreview = require(script.Parent.Parent.HeroPreview)
 local ProfileClient = require(script.Parent.Parent.ProfileClient)
+local Touch = require(script.Parent.Parent.Touch)
 local UiSound = require(script.Parent.Parent.UiSound)
 local UiStyle = require(script.Parent.Parent.UiStyle)
 local Widgets = require(script.Parent.Parent.Widgets)
@@ -29,9 +30,10 @@ local COLUMNS = 5
 local PLACES = 10
 local CARD_HEIGHT = 330
 local KEYS = { "M1", "M2", "E", "R", "Dash" }
-local LABELS = { Dash = "Shift" }
+-- On touch the buttons' names (TouchHud) stand for the mouse and the keys.
+local LABELS = Touch.either({ Dash = "Shift" }, { M1 = "Attack", Dash = "Dash" })
 -- The mouse's buttons show as the mouse with that button lit.
-local MOUSE = { M1 = Assets.MouseLeft, M2 = Assets.MouseRight }
+local MOUSE = Touch.either({ M1 = Assets.MouseLeft, M2 = Assets.MouseRight } :: { [string]: string }, {})
 local function heroNames(): { string }
 	local list = {}
 	for name in Config.Heroes do
@@ -63,8 +65,9 @@ local function lift(root: GuiObject, by: number)
 	end
 end
 
--- A dark fade over the foot of `parent` (a card's portrait), so the lettering on it reads.
-local function shade(parent: Instance)
+-- A dark fade over the foot of `parent` (a card's portrait), so the lettering on it reads; the welcome screen's cards
+-- have it as well (Lobby.Welcome).
+function HeroesPage.shade(parent: Instance)
 	local f = UiStyle.frame(parent, UDim2.fromScale(1, 1))
 	f.BackgroundColor3 = Color3.fromRGB(14, 8, 4)
 	f.ZIndex = 2
@@ -401,7 +404,7 @@ function HeroesPage.build(page: Frame, api: any)
 		UiStyle.stroke(b, if chosen then C.Xp else C.Edge, if chosen then 5 else 2.5)
 		local portrait = Widgets.portrait(b, hero, UDim2.new(1, -8, 1, -8), UDim2.fromOffset(4, 4))
 		UiStyle.corner(portrait, 9)
-		shade(portrait)
+		HeroesPage.shade(portrait)
 		local level = Mastery.view(data.Mastery and data.Mastery[hero]).level
 		if level > 0 then
 			lift(Widgets.crest(portrait, level, 64, UDim2.new(1, -4, 0, 4), Vector2.new(1, 0)), 2)

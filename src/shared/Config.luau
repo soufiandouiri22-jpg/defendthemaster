@@ -850,6 +850,37 @@ Config.Match = {
 	Versus = 4.5,
 }
 
+-- Leaving a match from the queue, as League of Legends' LeaverBuster (Docs/League_Reference.md; owner, 2026-12-04:
+-- League's system as it is, its times tied to a game's length halved, as our matches last 10 to 15 minutes against
+-- its 25 to 35). Leaving from the draft on, or `Idle.Remove` seconds without any input from the buy phase on (a
+-- warning at `Idle.Warn`), flags him a leaver: a bot plays on with his hero, and he may come back as long as the match
+-- runs. Back to the end and his team won, nothing counts against him; else the match is a loss, without its rewards,
+-- and a strike. The first strike is a warning; each one more is the next of `Tiers`: a delay of `Delay` seconds before
+-- each of his next `Games` searches (a party waits for its member's longest), or a `Lockout` of that many seconds from
+-- every queue followed by tier `AfterLockout`'s delays. A match counts off a delay when it lasted `Counts` seconds and
+-- he was not flagged in it. A strike falls off after `Forgive` seconds without leaving (Riot publishes nothing; our
+-- pick). In Ranked a leaver gains `Ranked.Lp` less and loses that much more in his next `Ranked.Games` ranked matches
+-- (Riot gives no number; our pick), and those of his team outside his party who lost get the LP back, once every
+-- `RefundEvery` seconds.
+Config.Leavers = {
+	Idle = { Warn = 90, Remove = 150 },
+	Tiers = {
+		{ Delay = 60, Games = 1 },
+		{ Delay = 300, Games = 5 },
+		{ Delay = 600, Games = 5 },
+		{ Delay = 900, Games = 5 },
+		{ Lockout = 86400 },
+		{ Lockout = 3 * 86400 },
+		{ Lockout = 7 * 86400 },
+		{ Lockout = 14 * 86400 },
+	},
+	AfterLockout = 4,
+	Counts = 300,
+	Forgive = 14 * 86400,
+	Ranked = { Lp = 5, Games = 3 },
+	RefundEvery = 7 * 86400,
+}
+
 -- The boosts, the objective on the plateau in the middle (BoostService, owner 2026-11-02), one at a time: the first
 -- appears `FirstAt` seconds into the fight and is always `First`; after it they come in rounds of all of `Order`
 -- shuffled, never the same twice in a row unless `Order` has only one. A boost floats `Float` studs over the plateau's top until the first hero
@@ -979,7 +1010,8 @@ Config.Boosts = {
 -- before; four is a whole team alone), Shutdown (the victim had `ShutdownStreak` kills or more without dying), the
 -- killer's streak of kills without dying (`Streaks`, the highest reached), else Slain. A hero killed by a minion or a
 -- Master is "Died". When a death leaves the victim's whole team down, Wipeout follows as a second call, after a Quad
--- as well. `Texts` is what the screen shows, `Tiers` how big (1 the plainest, 4 the biggest).
+-- as well. `Texts` is what the screen shows (Slain as AllySlain on the screens of the victim's team, as League's "an
+-- ally has been slain"), `Tiers` how big (1 the plainest, 4 the biggest).
 Config.Kills = {
 	MultiWindow = 10,
 	ShutdownStreak = 3,
@@ -999,11 +1031,13 @@ Config.Kills = {
 		Unstoppable = "UNSTOPPABLE!",
 		Legend = "LEGEND!",
 		Slain = "ENEMY SLAIN",
+		AllySlain = "ALLY SLAIN",
 		Died = "SLAIN",
 		Own = "YOU HAVE BEEN SLAIN",
 	},
 	Tiers = {
 		Slain = 1,
+		AllySlain = 1,
 		Died = 1,
 		Own = 1,
 		FirstBlood = 2,
@@ -4415,20 +4449,182 @@ Config.Account = {
 -- those who own that many. A new season (Config.Season, a year as League's) pays the `Gems` of the highest of
 -- `SeasonRewards` his best tier reached, lowers his rank `Reset` divisions and asks his placements again, which then
 -- place him no higher than that.
--- Each tier's `Badge` is its shield (one GenerateImage sheet in design 14's look, Art/Icons/concepts/rank_badges_sheet.jpg;
--- each shield drawn again alone on magenta, Art/Icons/keyed/Ranks, and keyed by Tools/key_icons.py into Art/Icons/Ranks).
+-- Each tier's `Colour` is its own (its name's on a dark plate, Widgets.tierColours), and its `Crest` the emblem
+-- (Widgets.badge), as League's: a gem in a frame that grows with the tier, wings from Knight up and a crown on some
+-- (the concept: Art/Icons/concepts/crest_concept_league.jpg). Each tier was drawn whole and again in parts (Cursor
+-- GenerateImage on a key colour, Art/Icons/keyed/Crests); Tools/rank_crests.py fits the parts onto the whole drawing
+-- and writes the layers into Art/Icons/Crests: `Body` (what stays still), `Wing` and `WingLeft` (the right wing on a
+-- square centred on its root, where it turns, and its mirror), `Crown`, and `Shine` (the outline in white, for the
+-- light sweeping over it). The layout gives, as fractions of the emblem's square, the right wing's root and its
+-- square's size (the left one mirrored), the crown's middle and size, and the gem's middle and height; `Light` is the
+-- gem's colour, which lights up at a promotion, and `Rays` the colour of a sunburst behind the emblem. `python3 Tools/rank_crests.py --check`
+-- compares these numbers with the layers'.
 Config.Ranked = {
 	Tiers = {
-		{ Name = "Recruit", Badge = "rbxassetid://108783564091585" },
-		{ Name = "Squire", Badge = "rbxassetid://92445097392397" },
-		{ Name = "Gladiator", Badge = "rbxassetid://93313899570806" },
-		{ Name = "Knight", Badge = "rbxassetid://132364992531557" },
-		{ Name = "Champion", Badge = "rbxassetid://77862907021114" },
-		{ Name = "Warlord", Badge = "rbxassetid://93747066981753" },
-		{ Name = "Titan", Badge = "rbxassetid://94796196631740" },
-		{ Name = "Legend", Badge = "rbxassetid://127667467620464" },
-		{ Name = "Sunborn", Badge = "rbxassetid://100216658200527", Top = 100 },
-		{ Name = "Master", Badge = "rbxassetid://112182969756625", Top = 10 },
+		{
+			Name = "Recruit",
+			Colour = Color3.fromRGB(150, 150, 158),
+			Crest = {
+				Images = {
+					Body = "rbxassetid://85266845151240",
+					Shine = "rbxassetid://139711626382299",
+				},
+				Gem = { X = 0.4973, Y = 0.5013, Size = 0.5249 },
+				Light = Color3.fromRGB(210, 220, 230),
+			},
+		},
+		{
+			Name = "Squire",
+			Colour = Color3.fromRGB(200, 124, 66),
+			Crest = {
+				Images = {
+					Body = "rbxassetid://127761519668296",
+					Shine = "rbxassetid://128866587181400",
+				},
+				Gem = { X = 0.5, Y = 0.5197, Size = 0.4613 },
+				Light = Color3.fromRGB(255, 176, 70),
+			},
+		},
+		{
+			Name = "Gladiator",
+			Colour = Color3.fromRGB(86, 138, 214),
+			Crest = {
+				Images = {
+					Body = "rbxassetid://93345210811537",
+					Shine = "rbxassetid://126056830519572",
+				},
+				Gem = { X = 0.5044, Y = 0.5207, Size = 0.5062 },
+				Light = Color3.fromRGB(100, 170, 255),
+			},
+		},
+		{
+			Name = "Knight",
+			Colour = Color3.fromRGB(150, 182, 232),
+			Crest = {
+				Images = {
+					Body = "rbxassetid://77071488414739",
+					Shine = "rbxassetid://139799165996921",
+					Wing = "rbxassetid://115591103602026",
+					WingLeft = "rbxassetid://77494298491710",
+				},
+				Wing = { X = 0.7286, Y = 0.2871, Size = 1.0778 },
+				Gem = { X = 0.4976, Y = 0.5306, Size = 0.3878 },
+				Light = Color3.fromRGB(225, 240, 255),
+			},
+		},
+		{
+			Name = "Champion",
+			Colour = Color3.fromRGB(242, 192, 64),
+			Crest = {
+				Images = {
+					Body = "rbxassetid://88046008952075",
+					Shine = "rbxassetid://116471510327987",
+					Wing = "rbxassetid://118043062402798",
+					WingLeft = "rbxassetid://112314972312051",
+					Crown = "rbxassetid://100497241617488",
+				},
+				Wing = { X = 0.6773, Y = 0.3213, Size = 0.9194 },
+				Crown = { X = 0.4988, Y = 0.164, Size = 0.3648 },
+				Gem = { X = 0.5012, Y = 0.5401, Size = 0.4302 },
+				Light = Color3.fromRGB(255, 70, 80),
+			},
+		},
+		{
+			Name = "Warlord",
+			Colour = Color3.fromRGB(214, 60, 46),
+			Crest = {
+				Images = {
+					Body = "rbxassetid://101935394862121",
+					Shine = "rbxassetid://140545531818714",
+					Wing = "rbxassetid://112030082771305",
+					WingLeft = "rbxassetid://126172932739454",
+				},
+				Wing = { X = 0.7215, Y = 0.7154, Size = 1.3555 },
+				Gem = { X = 0.5011, Y = 0.4994, Size = 0.4239 },
+				Light = Color3.fromRGB(255, 120, 44),
+			},
+		},
+		{
+			Name = "Titan",
+			Colour = Color3.fromRGB(46, 184, 172),
+			Crest = {
+				Images = {
+					Body = "rbxassetid://138343276109681",
+					Shine = "rbxassetid://121639732300134",
+					Wing = "rbxassetid://106431017788470",
+					WingLeft = "rbxassetid://96492431117029",
+					Crown = "rbxassetid://118902287177281",
+				},
+				Wing = { X = 0.7427, Y = 0.2916, Size = 1.0169 },
+				Crown = { X = 0.5005, Y = 0.1932, Size = 0.3549 },
+				Gem = { X = 0.5038, Y = 0.5582, Size = 0.3699 },
+				Light = Color3.fromRGB(90, 235, 225),
+			},
+		},
+		{
+			Name = "Legend",
+			Colour = Color3.fromRGB(166, 96, 226),
+			Crest = {
+				Images = {
+					Body = "rbxassetid://76782931798702",
+					Shine = "rbxassetid://135130604933966",
+					Wing = "rbxassetid://79725770156581",
+					WingLeft = "rbxassetid://112334572970419",
+					Crown = "rbxassetid://108517667718260",
+				},
+				Wing = { X = 0.6785, Y = 0.3389, Size = 0.8969 },
+				Crown = { X = 0.4983, Y = 0.1893, Size = 0.3457 },
+				Gem = { X = 0.5006, Y = 0.55, Size = 0.3824 },
+				Light = Color3.fromRGB(196, 120, 255),
+			},
+		},
+		{
+			Name = "Sunborn",
+			Colour = Color3.fromRGB(255, 160, 44),
+			Top = 100,
+			Crest = {
+				Images = {
+					Body = "rbxassetid://125691663367078",
+					Shine = "rbxassetid://112033646096209",
+					Wing = "rbxassetid://118010729328253",
+					WingLeft = "rbxassetid://78248798351679",
+					Crown = "rbxassetid://98902232992842",
+				},
+				Wing = { X = 0.6549, Y = 0.8059, Size = 1.529 },
+				Crown = { X = 0.4989, Y = 0.1948, Size = 0.3514 },
+				Gem = { X = 0.5005, Y = 0.5473, Size = 0.3699 },
+				Light = Color3.fromRGB(255, 186, 70),
+				Rays = Color3.fromRGB(255, 196, 90),
+			},
+		},
+		{
+			Name = "Master",
+			Colour = Color3.fromRGB(34, 28, 32),
+			Top = 10,
+			Crest = {
+				Images = {
+					Body = "rbxassetid://125131061184971",
+					Shine = "rbxassetid://114695706203729",
+					Wing = "rbxassetid://139998618826533",
+					WingLeft = "rbxassetid://129870317534914",
+					Crown = "rbxassetid://101598241915939",
+				},
+				Wing = { X = 0.6521, Y = 0.3523, Size = 0.8645 },
+				Crown = { X = 0.4989, Y = 0.1969, Size = 0.3279 },
+				Gem = { X = 0.5005, Y = 0.5254, Size = 0.3457 },
+				Light = Color3.fromRGB(255, 56, 64),
+				Rays = Color3.fromRGB(255, 70, 60),
+			},
+		},
+	},
+	-- The emblem's light (Widgets.badge): the sunburst behind the top tiers, the gem's glow and the ring a promotion
+	-- sends out (Tools/rank_crests.py draws them, white, for the tier's colours), and the twinkles round a living one's
+	-- gem (white as well; once drawn there too, its file is no longer kept).
+	CrestLight = {
+		Glow = "rbxassetid://77415747608133",
+		Rays = "rbxassetid://82823204615889",
+		Ring = "rbxassetid://99475918052313",
+		Sparkle = "rbxassetid://104974811816524",
 	},
 	Divided = 7,
 	DivisionLp = 100,

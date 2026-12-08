@@ -18,6 +18,7 @@ local Leveling = require(ReplicatedStorage.Shared.Leveling)
 local Motion = require(ReplicatedStorage.Shared.Motion)
 local Actors = require(script.Parent.Actors)
 local HeroLook = require(script.Parent.HeroLook)
+local MatchSetup = require(script.Parent.MatchSetup)
 local ProgressService = require(script.Parent.ProgressService)
 local TestGround = require(script.Parent.TestGround)
 local TraceService = require(script.Parent.TraceService)
@@ -101,6 +102,16 @@ function HeroService.prepare(character: Model, hero: string, team: string, actor
 	return humanoid
 end
 
+-- The longest one who comes into a running match waits for his hero (BotService's takeBack): a bot's death lasts less.
+local HERO_WAIT = 90
+-- Where a player's next hero comes in instead of a pad, with what share of its health (HeroService.arrive).
+local arrivals: { [Player]: { at: CFrame, health: number } } = setmetatable({}, { __mode = "k" }) :: any
+
+-- `player`'s next hero comes in at `at` with `health` of its health: the bot's he takes over from (BotService).
+function HeroService.arrive(player: Player, at: CFrame, health: number)
+	arrivals[player] = { at = at, health = health }
+end
+
 local spawned: RemoteEvent? = nil
 local released = false
 -- Heroes brought in under the match's cards stand still on their pads until the match begins (HeroService.release
@@ -151,6 +162,20 @@ function HeroService.start(layout: Layout)
 		if not player.Parent or not released then
 			return
 		end
+		-- One who comes into a running match from the queue gets his hero from the bot that played it (BotService),
+		-- once that bot is alive.
+		local since = os.clock()
+		while
+			MatchSetup.queued()
+			and player.Parent
+			and not player:GetAttribute("Hero")
+			and os.clock() - since < HERO_WAIT
+		do
+			task.wait(0.25)
+		end
+		if not player.Parent then
+			return
+		end
 		local hero = player:GetAttribute("Hero") or TestGround.hero() or Config.DefaultHero
 		if not Config.Heroes[hero] then
 			hero = Config.DefaultHero
@@ -169,6 +194,14 @@ function HeroService.start(layout: Layout)
 		end
 		local humanoid = HeroService.prepare(character, hero, team, player)
 		character:PivotTo(HeroService.pad(team))
+		local arrival = arrivals[player]
+		arrivals[player] = nil
+		if arrival then
+			character:PivotTo(arrival.at)
+			if humanoid then
+				humanoid.Health = math.max(1, humanoid.MaxHealth * arrival.health)
+			end
+		end
 		if humanoid then
 			HeroService.enlist(character)
 			humanoid.Died:Connect(function()

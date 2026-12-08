@@ -3,8 +3,10 @@
 -- jumps onto in a high arc to that spot, landing on whatever is there (the plateau, or the sand); he may attack all the
 -- way. While he flies he carries until when ("Flying", server time): set here at once for his own client, and by the
 -- server for everyone else's (Net.JumpPad, JumpPadService), so every HeroAnimator holds him in the jump's flight until
--- he is down. The pad's light flares and it sounds as he leaves.
+-- he is down. The pad's light flares and it sounds as he leaves; it only lights the scene ("DecorLight", off on a
+-- phone: MobileGraphics).
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -140,6 +142,7 @@ function JumpPadView.start()
 		light.Range = 10
 		light.Brightness = LIGHT_REST
 		light.Shadows = false
+		CollectionService:AddTag(light, "DecorLight")
 		light.Parent = holder
 		holder.Parent = model
 		table.insert(pads, {

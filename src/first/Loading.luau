@@ -11,6 +11,7 @@
 -- shows a half-built world; to a match it carries the match's cards instead (VersusView.travel, Loading.arrived), so
 -- a player sees those from the lobby until the fight. The mouse's gauntlet (Loading.pointer) is not on the black screen (owner, 2026-10-31): it
 -- comes with a screen over it that takes the mouse (the cards while a match loads, Loading.unshield), else as it goes.
+-- By touch it is plain black until the screen has turned sideways (Orientation).
 
 local ContentProvider = game:GetService("ContentProvider")
 local GuiService = game:GetService("GuiService")
@@ -22,6 +23,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local Orientation = require(script.Parent:WaitForChild("Orientation"))
 local Trace = require(script.Parent:WaitForChild("Trace"))
 
 local Loading = {}
@@ -92,6 +94,8 @@ local POINTER_ORDER = 2000
 local gauntlet: ImageLabel? = nil
 -- Whether the black screen is up with nothing over it that takes the mouse: the gauntlet hides meanwhile.
 local covering = false
+-- While set (Loading.native), Roblox's own mouse with this picture stands in for the gauntlet.
+local native: string? = nil
 -- The match's cards (VersusView), which the lobby sends along on the teleport to a match in place of the black screen:
 -- the screen that came with the teleport when it has this name, kept until VersusView takes over.
 local CARDS = "Versus"
@@ -198,6 +202,7 @@ local function buildBlades(): ScreenGui
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "Loading"
 	gui.IgnoreGuiInset = true
+	gui.ScreenInsets = Enum.ScreenInsets.None
 	gui.ResetOnSpawn = false
 	gui.DisplayOrder = 1000
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
@@ -264,6 +269,7 @@ local function buildColosseum(): ScreenGui
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "Loading"
 	gui.IgnoreGuiInset = true
+	gui.ScreenInsets = Enum.ScreenInsets.None
 	gui.ResetOnSpawn = false
 	gui.DisplayOrder = 1000
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
@@ -495,13 +501,21 @@ function Loading.pointer(image: string?)
 		local free = UserInputService.MouseEnabled and UserInputService.MouseBehavior ~= Enum.MouseBehavior.LockCenter
 		local at = UserInputService:GetMouseLocation()
 		picture.Position = UDim2.fromOffset(at.X, at.Y)
-		local visible = free and not covering
+		local visible = free and not covering and native == nil
 		if visible ~= picture.Visible then
 			Trace.mark("pointer", { visible = visible, free = free, covering = covering })
 		end
 		picture.Visible = visible
-		UserInputService.MouseIconEnabled = false
+		UserInputService.MouseIcon = native or ""
+		UserInputService.MouseIconEnabled = free and not covering and native ~= nil
 	end)
+end
+
+-- Roblox's own mouse with `image` (its fingertip in its middle, as Roblox's mouse clicks there) in place of the
+-- gauntlet, or with nil the gauntlet again: over what Roblox draws above every screen, which no screen of ours can
+-- stand over (the chat's typing line), only Roblox's mouse does.
+function Loading.native(image: string?)
+	native = image
 end
 
 -- Shows the screen that came with a teleport, or a new one, in place of Roblox's own, with its blades turning (or the
@@ -550,6 +564,14 @@ function Loading.show()
 	-- Everything on it comes in together once its pictures have loaded (at once when they came along with a
 	-- teleport), or after PICTURES seconds.
 	local content = gui:FindFirstChild("Content", true)
+	-- By touch plain black under the turn screen until the screen has turned sideways (Orientation).
+	if content and content:IsA("GuiObject") and Orientation.touch() then
+		local function sideways()
+			content.Visible = not Orientation.upright()
+		end
+		sideways()
+		gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(sideways)
+	end
 	local art = gui:FindFirstChild("Art", true) :: ImageLabel?
 	if art then
 		fit(art, gui.AbsoluteSize)

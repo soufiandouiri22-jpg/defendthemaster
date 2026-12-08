@@ -34,12 +34,16 @@ local KINDS = {
 	{ "models", "Model" },
 }
 
--- The whole memory (megabytes), the number of objects there are, and each group's megabytes.
+-- The whole memory (megabytes), the number of objects there are, and each group's megabytes where the engine tracks
+-- them (not on a phone, where asking only warns).
 function Memory.sample(): { [string]: number }
 	local sample = {
 		total = math.floor(Stats:GetTotalMemoryUsageMb()),
 		count = Stats.InstanceCount,
 	}
+	if not Stats.MemoryTrackingEnabled then
+		return sample
+	end
 	for name, tag in TAGS do
 		sample[name] = math.floor(Stats:GetMemoryUsageMbForTag(tag) * 10) / 10
 	end

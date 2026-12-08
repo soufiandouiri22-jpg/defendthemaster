@@ -1,6 +1,7 @@
 -- The player's attacks (Config.Heroes[hero].Kit, server: CombatService). Left mouse swings the combo (held, it keeps
 -- swinging); right mouse, E and R are held to aim with their indicator on the ground (design 06) and cast when let go;
--- a sniper's R (Kind "Snipe") brings up his scope at once (Scope), and a click through it fires.
+-- a sniper's R (Kind "Snipe") brings up his scope at once (Scope), and a click through it fires. By touch the
+-- buttons of TouchHud press and let go of the same keys (HeroControls.press, release).
 -- Everything aims where the player looks (HeroCamera.aim), up and down too. The client plays its own motion at once and asks the server
 -- (Net.HeroAction), which decides the hits; a refused attack is undone. The leap moves the hero itself, from takeoff
 -- to landing, to the spot the server works out the same way (HeroKit.leapLanding), and lands in a shockwave of shadow
@@ -2375,6 +2376,8 @@ local function crosshair(): ImageLabel
 	gui.Name = "Crosshair"
 	gui.ResetOnSpawn = false
 	gui.IgnoreGuiInset = true
+	-- At the viewport's own middle, where HeroCamera aims, not the middle of a phone's safe area.
+	gui.ScreenInsets = Enum.ScreenInsets.None
 	gui.Parent = player:WaitForChild("PlayerGui")
 	local image = Instance.new("ImageLabel")
 	image.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -2449,6 +2452,74 @@ local function abilityStrikes(key: string): boolean
 		end
 	end
 	return false
+end
+
+-- `key` ("M1", "M2", "E", "R", "Dash") pressed, by the mouse and keys or a touch button (TouchHud): M1 swings (and
+-- keeps swinging while held) or fires the scope, Dash dashes, an ability starts its aim, a Snipe brings up its scope.
+function HeroControls.press(key: string)
+	if key == "M1" then
+		if sniping then
+			fire()
+			return
+		end
+		holdingM1 = true
+		cast("M1")
+		return
+	elseif key == "Dash" then
+		cast("Dash")
+		return
+	end
+	-- A Snipe has nothing to aim on the ground: the scope comes up at once.
+	local _, _, _, settings = hero()
+	local kit = settings and settings.Kit[key]
+	if kit and kit.Kind == "Snipe" then
+		cast(key)
+	else
+		startAiming(key)
+	end
+end
+
+-- `key` let go: M1 stops swinging, the ability aimed casts, or with `cancel` only stops being aimed.
+function HeroControls.release(key: string, cancel: boolean?)
+	if key == "M1" then
+		holdingM1 = false
+		return
+	end
+	if key == aiming then
+		stopAiming()
+		if not cancel then
+			cast(key)
+		end
+	end
+end
+
+-- The ability held to aim now, if any.
+function HeroControls.aiming(): string?
+	return aiming
+end
+
+-- Whether he looks through a Snipe's scope now.
+function HeroControls.sniping(): boolean
+	return sniping ~= nil
+end
+
+-- Whether an attack of his still plays (no other may start).
+function HeroControls.busy(): boolean
+	return os.clock() < busyUntil
+end
+
+-- How far `key`'s attack reaches from him: the combo's next hit's range, an ability's range (or its ring's).
+function HeroControls.reach(key: string): number?
+	local _, _, _, settings = hero()
+	local kit = settings and settings.Kit[key]
+	if not kit then
+		return nil
+	end
+	if kit.Kind == "Combo" then
+		local hit = kit.Hits[if os.clock() <= comboUntil then combo % #kit.Hits + 1 else 1]
+		return hit and hit.Range
+	end
+	return kit.Range or kit.SlamRadius or kit.Radius
 end
 
 -- Runs `callback` with the key ("M1", "M2", "E", "R", "Dash") of every attack the player's hero starts (the first
@@ -2538,40 +2609,24 @@ function HeroControls.start()
 			return
 		end
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then
-			if sniping then
-				fire()
-				return
-			end
-			holdingM1 = true
-			cast("M1")
-			return
-		end
-		if input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
-			cast("Dash")
-			return
-		end
-		local key = KEY_OF[input.KeyCode] or KEY_OF[input.UserInputType]
-		if not key then
-			return
-		end
-		-- A Snipe has nothing to aim on the ground: the scope comes up at once.
-		local _, _, _, settings = hero()
-		local kit = settings and settings.Kit[key]
-		if kit and kit.Kind == "Snipe" then
-			cast(key)
+			HeroControls.press("M1")
+		elseif input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
+			HeroControls.press("Dash")
 		else
-			startAiming(key)
+			local key = KEY_OF[input.KeyCode] or KEY_OF[input.UserInputType]
+			if key then
+				HeroControls.press(key)
+			end
 		end
 	end)
 	UserInputService.InputEnded:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then
-			holdingM1 = false
+			HeroControls.release("M1")
 			return
 		end
 		local key = KEY_OF[input.KeyCode] or KEY_OF[input.UserInputType]
-		if key and key == aiming then
-			stopAiming()
-			cast(key)
+		if key then
+			HeroControls.release(key)
 		end
 	end)
 

@@ -7,7 +7,8 @@ every player's marks, errors and warnings, in local time, oldest first.
     python3 Tools/trace.py --errors           only errors, warnings and failed teleports
     python3 Tools/trace.py --kind loading     only marks whose kind starts with this (loading, versus, click, ...)
     python3 Tools/trace.py --player Soufian   only this player (name or user id) and the servers' own marks
-    python3 Tools/trace.py --stats            with the clients' frame rate, ping and memory every 30 s
+    python3 Tools/trace.py --stats            with the clients' frame rate, ping and memory every 30 s, and what a
+                                              frame costs (client.render: render CPU and GPU ms, draw calls)
     python3 Tools/trace.py --raw              each entry as a line of JSON
     python3 Tools/trace.py --prune 7          deletes what is older than 7 days
 
@@ -161,7 +162,7 @@ def main():
             continue
         if args.kind and not kind.startswith(args.kind):
             continue
-        if kind == "client.stats" and not args.stats and not args.kind:
+        if kind in ("client.stats", "client.render") and not args.stats and not args.kind:
             continue
         who = entry.get("p")
         if wanted is not None and who is not None and who not in wanted:

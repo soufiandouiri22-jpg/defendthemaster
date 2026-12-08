@@ -1,13 +1,18 @@
 -- The key prompts of the tips (Tips, Lobby.Hints), and the mouse buttons wherever the HUD names them: an ivory
 -- keycap with its letter on top, a wide one for Shift and Space, and the mouse with its left ("M1") or right ("M2")
 -- button lit gold (Assets.KeyCap, KeyWide, MouseLeft, MouseRight). A row of them now and then presses itself down to
--- show what to do, and a key flashes gold as the player really presses it.
+-- show what to do, and a key flashes gold as the player really presses it. On a phone or tablet a key with a button of
+-- its own shows that button instead.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Assets = require(ReplicatedStorage.Shared.Assets)
+local Config = require(ReplicatedStorage.Shared.Config)
+local Touch = require(script.Parent.Parent.Touch)
+local TouchLayout = require(script.Parent.Parent.TouchLayout)
 local UiStyle = require(script.Parent.Parent.UiStyle)
 
 local Prompts = {}
@@ -42,8 +47,53 @@ local function inputsOf(name: string): { Enum.KeyCode | Enum.UserInputType }
 	return if ok and code then { code } else {}
 end
 
+-- On touch (Touch.on) the button to tap instead of the key: the hero's attack icons as on his buttons (TouchHud),
+-- the "+" that raises an ability, the coins that open the armory, the emote wheel's and the jump's signs.
+local TOUCH: { [string]: string } = {
+	M1 = "M1",
+	M2 = "M2",
+	E = "E",
+	R = "R",
+	Shift = "Dash",
+	["1"] = "+",
+	["2"] = "+",
+	["3"] = "+",
+	B = Assets.HudCoin,
+	G = Assets.MenuEmote,
+	Space = Assets.TutorialEdgeArrow,
+}
+
+local function touchGlyph(name: string): string?
+	return if Touch.on() then TOUCH[name] else nil
+end
+
+-- A touch button's disc for `name`, `height` across, on `frame`.
+local function disc(frame: Frame, name: string, height: number)
+	local glyph = TOUCH[name]
+	local ring, face = TouchLayout.disc(frame, "Disc", height)
+	ring.Position = UDim2.fromScale(0.5, 0.5)
+	if glyph == "+" then
+		TouchLayout.word(face, "+", math.floor(height * 0.7))
+		return
+	end
+	local player = Players.LocalPlayer
+	local character = player.Character
+	local hero = Config.Heroes[(character and character:GetAttribute("Hero")) or player:GetAttribute("LastHero") or ""]
+	local image = if string.find(glyph, "rbxassetid://", 1, true)
+		then glyph
+		else hero and hero.Icons and hero.Icons[glyph]
+	if image then
+		TouchLayout.icon(face, image)
+	else
+		TouchLayout.word(face, string.upper(name), math.floor(height * 0.36))
+	end
+end
+
 -- The width of `name`'s prompt at `height`.
 function Prompts.width(name: string, height: number): number
+	if touchGlyph(name) then
+		return height
+	end
 	if name == "M1" or name == "M2" then
 		return math.floor(height * 0.66)
 	end
@@ -71,7 +121,11 @@ function Prompts.key(parent: Instance, name: string, height: number): Key
 	glow.ImageColor3 = LIT
 	glow.ZIndex = 2
 	glow.Parent = frame
-	if name == "M1" or name == "M2" then
+	if touchGlyph(name) then
+		image.Visible = false
+		glow.Visible = false
+		disc(frame, name, height)
+	elseif name == "M1" or name == "M2" then
 		image.Image = if name == "M1" then Assets.MouseLeft else Assets.MouseRight
 		image.ScaleType = Enum.ScaleType.Fit
 		glow.Image = image.Image

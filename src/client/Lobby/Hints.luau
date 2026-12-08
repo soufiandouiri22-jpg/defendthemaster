@@ -17,6 +17,7 @@ local Profile = require(ReplicatedStorage.Shared.Profile)
 local Ranks = require(ReplicatedStorage.Shared.Ranks)
 local ProfileClient = require(script.Parent.Parent.ProfileClient)
 local Prompts = require(script.Parent.Parent.Tips.Prompts)
+local Touch = require(script.Parent.Parent.Touch)
 local UiSound = require(script.Parent.Parent.UiSound)
 local UiStyle = require(script.Parent.Parent.UiStyle)
 local Widgets = require(script.Parent.Parent.Widgets)
@@ -107,7 +108,7 @@ local HINTS: { Hint } = {
 		target = function(menu)
 			return find(menu, { "Pages", "Play", "Emote" })
 		end,
-		key = { name = "G", text = "Hold in a match" },
+		key = { name = "G", text = Touch.either("Hold in a match", "Tap in a match") },
 	},
 	{
 		id = "ShopTab",

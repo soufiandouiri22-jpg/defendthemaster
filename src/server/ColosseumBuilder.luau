@@ -328,6 +328,8 @@ local function flame(parent: Instance, position: Vector3, size: number)
 	light.Range = size * LIGHT.Flame.Range
 	light.Brightness = LIGHT.Flame.Brightness
 	light.Shadows = false
+	-- Only the scene's: off on a phone (client MobileGraphics).
+	CollectionService:AddTag(light, "DecorLight")
 	light.Parent = holder
 	holder.Parent = parent
 end

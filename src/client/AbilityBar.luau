@@ -3,7 +3,7 @@
 -- Under M2, E and R a pill with the ability's rank as pips; with a point to spend it lights up with the key that
 -- raises it (1, 2, 3) and the slot pulses in a gold glow, which, or a click on the pill, raises the rank through Net.Upgrade (Shared.Leveling). An
 -- ability not learned yet shows its icon greyed out. A rank raised rings like an anvil, and the ultimate (R) coming off
--- its cooldown sounds a blade drawn.
+-- its cooldown sounds a blade drawn. By touch the bar is hidden: TouchHud's buttons show the same cooldowns and ranks.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,6 +14,7 @@ local UserInputService = game:GetService("UserInputService")
 local Assets = require(ReplicatedStorage.Shared.Assets)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Leveling = require(ReplicatedStorage.Shared.Leveling)
+local Touch = require(script.Parent.Touch)
 local UiSound = require(script.Parent.UiSound)
 local UiStyle = require(script.Parent.UiStyle)
 
@@ -253,6 +254,27 @@ local function showIcons(hero: string?)
 	end
 end
 
+-- Raises `key`'s rank, when a point may go there (the keys 1, 2, 3, a click on its pill, a touch button's "+").
+function AbilityBar.upgrade(key: string)
+	upgrade(key)
+end
+
+-- How many seconds of `key`'s cooldown are left, of how many (the touch buttons show it too).
+function AbilityBar.cooling(key: string): (number, number)
+	local s = slots[key]
+	if not s then
+		return 0, 0
+	end
+	return math.max(0, s.endsAt - os.clock()), s.total
+end
+
+local usedListeners: { (key: string) -> () } = {}
+
+-- Runs `callback` with `key` whenever its slot flashes as used.
+function AbilityBar.onUsed(callback: (key: string) -> ())
+	table.insert(usedListeners, callback)
+end
+
 -- The cooldown of `key` ends `seconds` from now.
 function AbilityBar.cooldown(key: string, seconds: number)
 	local s = slots[key]
@@ -273,6 +295,9 @@ end
 
 -- A short flash on `key`'s slot when it is used.
 function AbilityBar.used(key: string)
+	for _, callback in usedListeners do
+		task.spawn(callback, key)
+	end
 	local s = slots[key]
 	if s then
 		s.frame.Size = UDim2.fromOffset(SLOT - 8, SLOT - 8)
@@ -295,6 +320,8 @@ function AbilityBar.start()
 	)
 	UiStyle.shrink(outer, UiStyle.BottomScale)
 	inner.Name = "Panel"
+	-- By touch the buttons on the right show all of it (TouchHud).
+	gui.Enabled = not Touch.on()
 
 	for i, key in KEYS do
 		slots[key] = slot(inner, key, i)

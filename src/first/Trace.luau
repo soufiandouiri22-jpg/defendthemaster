@@ -2,7 +2,8 @@
 -- frame on. It lives in ReplicatedFirst so the loading screen can log too; what it marks waits here until the server's
 -- Net.Trace is there and then goes over every SEND seconds, stamped with the server's clock. On its own it marks the
 -- client's errors and warnings, the screen and device, every click on a free mouse (where it went), the mouse's
--- behaviour as it changes, every STATS seconds the frame rate, ping and memory and what the memory is spent on (Memory),
+-- behaviour as it changes, every STATS seconds the frame rate, ping and memory, what the memory is spent on (Memory) and
+-- what a frame costs (RENDER),
 -- every other time what the world and this player's screens hold, and every frame the screen stood still (HITCH).
 
 local GuiService = game:GetService("GuiService")
@@ -24,6 +25,23 @@ local Trace = {}
 local SEND, BATCH, MOST = 1, 40, 3000
 -- How often the frame rate, ping and memory are marked, and how many warnings and clicks are marked at most.
 local STATS, WARNINGS, CLICKS = 30, 200, 400
+-- What a frame costs (Stats), read every RENDER_EVERY seconds and marked every STATS seconds as the mean of those
+-- reads ("client.render"), to tell what makes a phone work hard and warm: the whole frame, the render's CPU and GPU
+-- time and physics' (milliseconds, in TIMES), and the draw calls and triangles of the world, its shadows and the
+-- screens.
+local RENDER_EVERY = 1
+local RENDER = {
+	frame = "FrameTime",
+	cpu = "RenderCPUFrameTime",
+	gpu = "RenderGPUFrameTime",
+	physics = "PhysicsStepTime",
+	calls = "SceneDrawcallCount",
+	triangles = "SceneTriangleCount",
+	shadowCalls = "ShadowsDrawcallCount",
+	screenCalls = "UI2DDrawcallCount",
+	screenTriangles = "UI2DTriangleCount",
+}
+local TIMES = { frame = true, cpu = true, gpu = true, physics = true }
 -- A frame longer than HITCH seconds, the screen standing still, is marked ("client.hitch") with what was marked in the
 -- RECENT seconds before it and the memory then; at most every HITCH_GAP seconds, HITCHES times in all (owner,
 -- 2026-11-29: the picture stood still while the sound went on).
@@ -175,6 +193,33 @@ function Trace.start()
 				local playerGui = Players.LocalPlayer:FindFirstChild("PlayerGui")
 				objects.screens = if playerGui then #playerGui:GetDescendants() else 0
 				Trace.mark("client.objects", objects)
+			end
+		end
+	end)
+
+	task.spawn(function()
+		local sums: { [string]: number } = {}
+		local reads, since = 0, os.clock()
+		while true do
+			task.wait(RENDER_EVERY)
+			for name, property in RENDER do
+				local ok, value = pcall(function()
+					return (Stats :: any)[property]
+				end)
+				if ok and typeof(value) == "number" then
+					sums[name] = (sums[name] or 0) + value
+				end
+			end
+			reads += 1
+			if os.clock() - since >= STATS then
+				local data = {}
+				for name, sum in sums do
+					local mean = sum / reads
+					data[name] = if TIMES[name] then math.round(mean * 10000) / 10 else math.round(mean)
+				end
+				Trace.mark("client.render", data)
+				table.clear(sums)
+				reads, since = 0, os.clock()
 			end
 		end
 	end)

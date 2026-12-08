@@ -1,6 +1,7 @@
 -- The player's settings (design 17, Shared.Profile's Settings) at work: the sound groups in SoundService ("Music",
 -- "Effects", "Interface", each at Master times its own volume; the menu's music only with MenuMusic on), the shadows,
--- whether damage numbers show, and the mouse's speed on the camera. The saved settings come from the profile
+-- whether damage numbers show, the mouse's and a finger's speed on the camera, and the touch controls' choices and
+-- layout (TouchHud, TouchLayout). The saved settings come from the profile
 -- (ProfileClient); the settings page may try values first (Preferences.preview) before it saves them.
 
 local Lighting = game:GetService("Lighting")
@@ -79,6 +80,11 @@ function Preferences.sensitivity(slider: number?): number
 	return if v <= 0.5 then 0.1 + 0.9 * v / 0.5 else 1 + 2 * (v - 0.5) / 0.5
 end
 
+-- The same for a finger on the camera by touch (TouchSensitivity).
+function Preferences.touchSensitivity(slider: number?): number
+	return Preferences.sensitivity(slider or current.TouchSensitivity)
+end
+
 -- Runs `callback` whenever a setting changes.
 function Preferences.onChanged(callback: (values: Profile.Settings) -> ()): RBXScriptConnection
 	return changed.Event:Connect(callback)
@@ -103,7 +109,8 @@ function Preferences.start()
 	ProfileClient.watch(function(data)
 		local merged = Profile.defaultSettings() :: any
 		for key, value in data.Settings :: any do
-			if typeof(value) == typeof(merged[key]) then
+			local choices = Profile.CHOICES[key]
+			if typeof(value) == typeof(merged[key]) and (not choices or table.find(choices, value)) then
 				merged[key] = value
 			end
 		end

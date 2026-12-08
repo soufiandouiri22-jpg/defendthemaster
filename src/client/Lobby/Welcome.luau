@@ -1,8 +1,9 @@
 -- The welcome screen, for a player who has not chosen his hero yet: the hall's podium in the left half of the screen
 -- with his own Roblox avatar on it (Lobby.Showcase), a greeting over it, and on the right a parchment panel with his
--- heroes as cards, the hero he looks at large (his name, class, line and five abilities) and a big button to become
+-- heroes as cards drawn as the heroes' page's (Lobby.HeroesPage), the hero he looks at large (his name, class, line and five abilities) and a big button to become
 -- him. Becoming him slides the panel away and plays the transformation on the podium (the menu's `become`), after
--- which the Play page waits with PLAY ready. There is no way to close it without choosing: PLAY needs a hero.
+-- which the Play page waits with PLAY ready. There is no way to close it without choosing: PLAY needs a hero. The
+-- chat stays hidden while it is open.
 
 local Players = game:GetService("Players")
 local ReplicatedFirst = game:GetService("ReplicatedFirst")
@@ -10,10 +11,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Assets = require(ReplicatedStorage.Shared.Assets)
+local Chat = require(script.Parent.Parent.Chat)
 local Config = require(ReplicatedStorage.Shared.Config)
 local HeroPreview = require(script.Parent.Parent.HeroPreview)
+local HeroesPage = require(script.Parent.HeroesPage)
 local Profile = require(ReplicatedStorage.Shared.Profile)
 local ProfileClient = require(script.Parent.Parent.ProfileClient)
+local Touch = require(script.Parent.Parent.Touch)
 local UiSound = require(script.Parent.Parent.UiSound)
 local UiStyle = require(script.Parent.Parent.UiStyle)
 local Widgets = require(script.Parent.Parent.Widgets)
@@ -23,9 +27,10 @@ local Welcome = {}
 
 local C = UiStyle.Colors
 local KEYS = { "M1", "M2", "E", "R", "Dash" }
-local LABELS = { Dash = "Shift" }
+-- On touch the buttons' names (TouchHud) stand for the mouse and the keys.
+local LABELS = Touch.either({ Dash = "Shift" }, { M1 = "Attack", Dash = "Dash" })
 -- The mouse's buttons show as the mouse with that button lit.
-local MOUSE = { M1 = Assets.MouseLeft, M2 = Assets.MouseRight }
+local MOUSE = Touch.either({ M1 = Assets.MouseLeft, M2 = Assets.MouseRight } :: { [string]: string }, {})
 -- Where the podium stands on the screen while the welcome screen is open (a share of its width), and the camera's
 -- field of view then: a little wider than the menu's, so the greeting fits over the avatar's head.
 local PODIUM_AT, PODIUM_FOV = 0.3, 48
@@ -70,6 +75,7 @@ function Welcome.open(api: any)
 	local gui = UiStyle.screen("Welcome", player:WaitForChild("PlayerGui"), 30)
 	open = gui
 	api.chrome(false)
+	gui.Destroying:Connect(Chat.hold())
 
 	-- A darker edge on the right under the panel, so the parchment stands out from the hall.
 	local shade = UiStyle.frame(gui, UDim2.fromScale(1, 1))
@@ -252,8 +258,8 @@ function Welcome.open(api: any)
 		end
 		for hero, b in buttons do
 			local chosen = hero == selected
-			b.edge.Color = if chosen then C.Xp else C.Gold
-			b.edge.Thickness = if chosen then 6 else 3
+			b.edge.Color = if chosen then C.Xp else C.Edge
+			b.edge.Thickness = if chosen then 5 else 2.5
 		end
 	end
 
@@ -272,22 +278,28 @@ function Welcome.open(api: any)
 		b.BackgroundColor3 = Color3.new(1, 1, 1)
 		b.BorderSizePixel = 0
 		b.Parent = cards
-		UiStyle.corner(b, 10)
-		UiStyle.gradient(b, C.Cream, C.CreamDark)
-		local edge = UiStyle.stroke(b, C.Gold, 3)
-		local picture = UiStyle.frame(b, UDim2.new(1, -12, 0, 176), UDim2.fromOffset(6, 6))
-		picture.BackgroundTransparency = 1
-		picture.ClipsDescendants = true
-		UiStyle.corner(picture, 7)
-		local portrait = Widgets.portrait(picture, hero, UDim2.fromScale(1, 1), nil, true)
-		UiStyle.corner(portrait, 7)
-		local cardName = Widgets.label(b, hero, 30, C.Ink)
+		UiStyle.corner(b, 12)
+		UiStyle.gradient(b, C.Gold, C.GoldDark)
+		local edge = UiStyle.stroke(b, C.Edge, 2.5)
+		local portrait = Widgets.portrait(b, hero, UDim2.new(1, -8, 1, -8), UDim2.fromOffset(4, 4))
+		UiStyle.corner(portrait, 9)
+		HeroesPage.shade(portrait)
+		local cardName = Widgets.label(portrait, hero, 30, C.Cream, nil, C.Edge)
 		cardName.Size = UDim2.new(1, -8, 0, 34)
-		cardName.Position = UDim2.fromOffset(4, 186)
-		local cardRole =
-			Widgets.label(b, string.upper(settings.Role or ""), 22, Widgets.roleColour(settings.Role):Lerp(C.Ink, 0.4))
-		cardRole.Size = UDim2.new(1, 0, 0, 26)
-		cardRole.Position = UDim2.fromOffset(0, 222)
+		cardName.Position = UDim2.new(0, 4, 1, -66)
+		cardName.TextTruncate = Enum.TextTruncate.AtEnd
+		cardName.ZIndex = 3
+		local cardRole = Widgets.label(
+			portrait,
+			string.upper(settings.Role or ""),
+			20,
+			Widgets.roleColour(settings.Role),
+			nil,
+			C.Edge
+		)
+		cardRole.Size = UDim2.new(1, 0, 0, 24)
+		cardRole.Position = UDim2.new(0, 0, 1, -31)
+		cardRole.ZIndex = 3
 		Widgets.feel(b)
 		HeroPreview.attach(b, hero)
 		buttons[hero] = { button = b, edge = edge }

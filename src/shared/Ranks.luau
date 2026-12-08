@@ -73,8 +73,9 @@ function Ranks.name(tier: number): string
 	return SETTINGS.Tiers[tier].Name
 end
 
-function Ranks.badge(tier: number): string
-	return SETTINGS.Tiers[tier].Badge
+-- The tier's emblem (Config.Ranked.Tiers: its layers, where they sit and its light).
+function Ranks.crest(tier: number): any
+	return SETTINGS.Tiers[tier].Crest
 end
 
 -- "Knight II", or "Legend" for a tier without divisions.
@@ -149,8 +150,9 @@ export type Change = {
 	placed: boolean,
 }
 
--- Plays one ranked match into `rank`: won or lost against players of rating `against`. Returns what changed.
-function Ranks.apply(rank: Rank, won: boolean, against: number): Change
+-- Plays one ranked match into `rank`: won or lost against players of rating `against`, `penalty` LP less gained or
+-- more lost (a leaver's, Shared.Leavers.lp). Returns what changed.
+function Ranks.apply(rank: Rank, won: boolean, against: number, penalty: number?): Change
 	local placing = not Ranks.placed(rank)
 	local k = if placing then SETTINGS.K * 2 else SETTINGS.K
 	local expected = 1 / (1 + 10 ^ ((against - rank.Rating) / 400))
@@ -185,7 +187,8 @@ function Ranks.apply(rank: Rank, won: boolean, against: number): Change
 
 	local swing =
 		math.clamp((rank.Rating - Ranks.rankRating(rank)) / SETTINGS.SwingPer, -SETTINGS.Swing, SETTINGS.Swing)
-	local delta = if won then math.round(SETTINGS.Win + swing) else -math.round(SETTINGS.Loss - swing)
+	local delta = (if won then math.round(SETTINGS.Win + swing) else -math.round(SETTINGS.Loss - swing))
+		- (penalty or 0)
 	change.lp = delta
 	local shielded = rank.Shield > 0
 	rank.Shield = math.max(0, rank.Shield - 1)

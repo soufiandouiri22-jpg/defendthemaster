@@ -3,8 +3,9 @@
 -- rising round him, and the player sees his own heals as green numbers (HitFeedback.heal). A hero coming back
 -- (Net.HeroSpawned) arrives in a burst: a pillar of light, two rings sweeping out over the ground, sparks, and a glow
 -- on him that fades. Both sound where they happen: a soft chime as a hero's healing begins, a sparkling rush as he
--- comes back.
+-- comes back. The rune circle's light only lights the scene ("DecorLight", off on a phone: MobileGraphics).
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -115,6 +116,7 @@ local function dressPad(model: Model)
 	light.Color = colour
 	light.Range = 14
 	light.Brightness = 1.2
+	CollectionService:AddTag(light, "DecorLight")
 	light.Parent = disc
 	local motes = sparkEmitter(colour)
 	motes.Shape = Enum.ParticleEmitterShape.Disc

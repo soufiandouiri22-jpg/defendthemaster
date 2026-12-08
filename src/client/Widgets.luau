@@ -9,7 +9,7 @@ local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Assets = require(ReplicatedStorage.Shared.Assets)
-local Ranks = require(ReplicatedStorage.Shared.Ranks)
+local RankEmblem = require(script.Parent.RankEmblem)
 local UiSound = require(script.Parent.UiSound)
 local UiStyle = require(script.Parent.UiStyle)
 
@@ -409,65 +409,26 @@ function Widgets.tabs(
 		end
 end
 
--- A rank's badge: its image from Config.Ranked (the art), or until that exists a shield of the tier's colours.
-local TIER_COLOURS = {
-	Color3.fromRGB(150, 98, 56),
-	Color3.fromRGB(176, 112, 70),
-	Color3.fromRGB(150, 150, 156),
-	Color3.fromRGB(46, 84, 196),
-	Color3.fromRGB(232, 180, 60),
-	Color3.fromRGB(176, 44, 40),
-	Color3.fromRGB(80, 96, 140),
-	Color3.fromRGB(44, 140, 70),
-	Color3.fromRGB(240, 140, 40),
-	Color3.fromRGB(30, 26, 30),
-}
-
--- A tier's own colour (its badge's) light, as text on a dark plate, and dark; the black Master's are gold.
+-- A tier's own colour (Config.Ranked.Tiers) light, as text on a dark plate, and dark; the black Master's are gold.
 function Widgets.tierColours(tier: number): (Color3, Color3)
-	if tier >= #TIER_COLOURS then
+	local tiers = Config.Ranked.Tiers
+	if tier >= #tiers then
 		return C.Gold, C.GoldDark
 	end
-	local colour = TIER_COLOURS[tier] or C.Gold
+	local colour = if tiers[tier] then tiers[tier].Colour else C.Gold
 	return colour:Lerp(Color3.new(1, 1, 1), 0.4), colour:Lerp(Color3.new(0, 0, 0), 0.3)
 end
 
-function Widgets.badge(parent: Instance, tier: number, size: number, position: UDim2?, anchor: Vector2?): ImageLabel
-	local image = Instance.new("ImageLabel")
-	image.BackgroundTransparency = 1
-	image.Size = UDim2.fromOffset(size, size)
-	image.Position = position or UDim2.new()
-	image.AnchorPoint = anchor or Vector2.zero
-	image.ScaleType = Enum.ScaleType.Fit
-	image.Parent = parent
-	local function show(t: number)
-		local badge = Ranks.badge(t)
-		image.Image = badge
-		local fallback = image:FindFirstChild("Fallback")
-		if fallback then
-			fallback:Destroy()
-		end
-		if badge == "" then
-			local shield =
-				UiStyle.frame(image, UDim2.fromScale(0.78, 0.86), UDim2.fromScale(0.5, 0.5), Vector2.new(0.5, 0.5))
-			shield.Name = "Fallback"
-			UiStyle.corner(shield, UDim.new(0.3, 0))
-			UiStyle.gradient(
-				shield,
-				TIER_COLOURS[t] or C.Gold,
-				(TIER_COLOURS[t] or C.Gold):Lerp(Color3.new(0, 0, 0), 0.45)
-			)
-			UiStyle.stroke(shield, C.Gold, math.max(2, size / 22))
-			local n = Widgets.label(shield, tostring(t), math.floor(size * 0.42), C.Cream, nil, C.Edge)
-			n.Name = "Tier"
-		end
-	end
-	show(tier)
-	image:SetAttribute("Tier", tier)
-	image:GetAttributeChangedSignal("Tier"):Connect(function()
-		show(image:GetAttribute("Tier") :: number)
-	end)
-	return image
+-- A rank's emblem (RankEmblem), its "Tier" attribute changing the tier; with `alive` it moves.
+function Widgets.badge(
+	parent: Instance,
+	tier: number,
+	size: number,
+	position: UDim2?,
+	anchor: Vector2?,
+	alive: boolean?
+): ImageLabel
+	return RankEmblem.new(parent, tier, size, position, anchor, alive)
 end
 
 -- A Roblox player's head shot.
@@ -770,7 +731,13 @@ function Widgets.slider(
 	end)
 	local UserInputService = game:GetService("UserInputService")
 	UserInputService.InputChanged:Connect(function(input)
-		if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+		if
+			dragging
+			and (
+				input.UserInputType == Enum.UserInputType.MouseMovement
+				or input.UserInputType == Enum.UserInputType.Touch
+			)
+		then
 			follow(input.Position.X)
 		end
 	end)

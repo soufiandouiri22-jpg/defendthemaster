@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Places = require(ReplicatedStorage.Shared.Places)
+local ChatService = require(script.ChatService)
 local GemService = require(script.GemService)
 local Ladder = require(script.Ladder)
 local MenuService = require(script.MenuService)
@@ -19,6 +20,11 @@ local TraceService = require(script.TraceService)
 -- in a match HeroService gives everyone his hero. Before anything can yield, or a player who comes in while the match
 -- server is still starting up (MatchSetup reads its record) walks in as his avatar.
 game:GetService("Players").CharacterAutoLoads = false
+-- On a touch screen the game's own joystick and buttons move and jump the hero (client TouchHud), not Roblox's.
+game:GetService("StarterPlayer").DevTouchMovementMode = Enum.DevTouchMovementMode.Scriptable
+for _, player in game:GetService("Players"):GetPlayers() do
+	player.DevTouchMovementMode = Enum.DevTouchMovementMode.Scriptable
+end
 -- The log first, so it has everything from the start (Tools/trace.py).
 TraceService.start()
 
@@ -34,6 +40,7 @@ if Places.isLobby() then
 	LobbyBuilder.build()
 	Workspace:SetAttribute("Role", "Lobby")
 	PartyService.start()
+	ChatService.start(PartyService)
 	QueueService.start(PartyService)
 	print("[DefendTheMaster] lobby started")
 	return
@@ -51,6 +58,7 @@ local EmoteService = require(script.EmoteService)
 local HazardService = require(script.HazardService)
 local HeroService = require(script.HeroService)
 local JumpPadService = require(script.JumpPadService)
+local LeaverService = require(script.LeaverService)
 local MasterService = require(script.MasterService)
 local MatchEnd = require(script.MatchEnd)
 local MatchLog = require(script.MatchLog)
@@ -70,6 +78,7 @@ local WardenService = require(script.WardenService)
 local testing = TestGround.on()
 local layout = if testing then ColosseumBuilder.buildTestGround() else ColosseumBuilder.build()
 MatchSetup.start()
+ChatService.start()
 DraftService.start()
 Economy.start()
 MatchService.start(layout, testing)
@@ -93,6 +102,7 @@ PadService.start(layout)
 ShopService.start(layout)
 BoostService.start(layout)
 MatchEnd.start()
+LeaverService.start()
 MatchLog.start()
 QueueService.start({ partyOf = MatchEnd.partyOf })
 print(if testing then "[DefendTheMaster] server started on the test ground" else "[DefendTheMaster] server started")

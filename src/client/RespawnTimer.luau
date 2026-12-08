@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
+local Touch = require(script.Parent.Touch)
 local UiStyle = require(script.Parent.UiStyle)
 
 local RespawnTimer = {}
@@ -30,9 +31,13 @@ function RespawnTimer.start()
 	count.Size = UDim2.new(1, 0, 0, 130)
 	count.Position = UDim2.fromOffset(0, 58)
 
+	-- By touch the grey is off while he lives: a phone pays for every effect over the screen, one that changes nothing
+	-- too (MobileGraphics).
+	local touch = Touch.on()
 	local grey = Instance.new("ColorCorrectionEffect")
 	grey.Name = "Dead"
 	grey.Saturation = 0
+	grey.Enabled = not touch
 	grey.Parent = Lighting
 
 	local character: Model? = nil
@@ -44,8 +49,22 @@ function RespawnTimer.start()
 		end
 		dead = on
 		gui.Enabled = on
-		TweenService:Create(grey, FADE, { Saturation = if on then GREY else 0, Brightness = if on then -0.05 else 0 })
-			:Play()
+		if on then
+			grey.Enabled = true
+		end
+		local fade = TweenService:Create(
+			grey,
+			FADE,
+			{ Saturation = if on then GREY else 0, Brightness = if on then -0.05 else 0 }
+		)
+		fade:Play()
+		if touch and not on then
+			fade.Completed:Once(function(state)
+				if state == Enum.PlaybackState.Completed and not dead then
+					grey.Enabled = false
+				end
+			end)
+		end
 	end
 
 	local function watch(model: Model)

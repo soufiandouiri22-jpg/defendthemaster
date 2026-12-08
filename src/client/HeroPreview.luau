@@ -2,7 +2,7 @@
 -- previews): his video (Config.Heroes[hero].Preview: one recording of his attacks one after another, Studio's
 -- TestReel) loops over the top with no sound, and under it his name, his role and his five abilities, the one
 -- the video is showing lit in gold. Before his video is uploaded, his portrait, and the abilities lit one after
--- another.
+-- another. On touch a finger held on the hero opens it, and letting go closes it.
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -11,6 +11,7 @@ local RunService = game:GetService("RunService")
 
 local Assets = require(ReplicatedStorage.Shared.Assets)
 local Config = require(ReplicatedStorage.Shared.Config)
+local Touch = require(script.Parent.Touch)
 local UiStyle = require(script.Parent.UiStyle)
 local Widgets = require(script.Parent.Widgets)
 
@@ -19,10 +20,14 @@ local HeroPreview = {}
 local C = UiStyle.Colors
 local W = Widgets.Colors
 local KEYS = { "M1", "M2", "E", "R", "Dash" }
-local LABELS = { Dash = "SHIFT" }
+-- On touch the buttons' names (TouchHud) stand for the mouse and the keys.
+local LABELS = Touch.either({ Dash = "SHIFT" }, { M1 = "ATTACK", Dash = "DASH" })
 -- Each key as the line under the video names it.
-local KEY_NAMES = { M1 = "LEFT CLICK", M2 = "RIGHT CLICK", Dash = "SHIFT" }
-local MOUSE = { M1 = Assets.MouseLeft, M2 = Assets.MouseRight }
+local KEY_NAMES = Touch.either(
+	{ M1 = "LEFT CLICK", M2 = "RIGHT CLICK", Dash = "SHIFT" } :: { [string]: string },
+	{ M1 = "ATTACK", Dash = "DASH" }
+)
+local MOUSE = Touch.either({ M1 = Assets.MouseLeft, M2 = Assets.MouseRight } :: { [string]: string }, {})
 -- The card in reference pixels: its width, the margin round what is in it, the name over the video, the line under it
 -- (two lines of text), the ability icons and the gap to what it stands beside.
 local WIDTH = 600
@@ -319,7 +324,7 @@ function HeroPreview.attach(button: GuiObject, hero: string)
 			mine.close()
 		end
 	end
-	button.MouseEnter:Connect(function()
+	local function rest()
 		token += 1
 		local this = token
 		local entered = os.clock()
@@ -356,8 +361,23 @@ function HeroPreview.attach(button: GuiObject, hero: string)
 				end
 			end)
 		end)
-	end)
-	button.MouseLeave:Connect(shut)
+	end
+	if Touch.on() then
+		-- A finger held on the hero is the mouse resting on him; a tap still picks him.
+		button.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.Touch then
+				rest()
+			end
+		end)
+		button.InputEnded:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.Touch then
+				shut()
+			end
+		end)
+	else
+		button.MouseEnter:Connect(rest)
+		button.MouseLeave:Connect(shut)
+	end
 	button.Destroying:Connect(shut)
 end
 

@@ -35,6 +35,7 @@ local Profile = require(ReplicatedStorage.Shared.Profile)
 local ProfileClient = require(script.Parent.Parent.ProfileClient)
 local UiSound = require(script.Parent.Parent.UiSound)
 local UiStyle = require(script.Parent.Parent.UiStyle)
+local Widgets = require(script.Parent.Parent.Widgets)
 
 local Showcase = {}
 
@@ -696,6 +697,7 @@ end
 -- The hero's name slammed across the screen under him, with "YOU BECAME" over it and his class under it.
 local function title(hero: string, colour: Color3): ScreenGui
 	local gui = UiStyle.screen("Transform", Players.LocalPlayer:WaitForChild("PlayerGui"), 40)
+	gui.ScreenInsets = Enum.ScreenInsets.None
 	local holder = UiStyle.frame(gui, UDim2.fromOffset(1400, 330), UDim2.fromScale(0.5, 0.79), Vector2.new(0.5, 0.5))
 	holder.BackgroundTransparency = 1
 	local scale = Instance.new("UIScale")
@@ -802,6 +804,7 @@ local function morph(s: Stage)
 	local tint: Frame? = nil
 	if mine then
 		local gui = UiStyle.screen("TransformFlash", Players.LocalPlayer:WaitForChild("PlayerGui"), 39)
+		gui.ScreenInsets = Enum.ScreenInsets.None
 		local white = UiStyle.frame(gui, UDim2.fromScale(1, 1))
 		white.BackgroundColor3 = WHITE
 		white.BackgroundTransparency = 1
@@ -1186,9 +1189,21 @@ type Friend = {
 
 local friends: { [number]: Friend } = {}
 local tags: { [number]: BillboardGui } = {}
--- How long a friend's pad takes to spring up, and how far over the top of his head his tag floats.
+type Ghost = { folder: Folder, plate: Plate, tag: BillboardGui }
+local ghosts: { [number]: Ghost } = {}
+local inviting = false
+-- How long a friend's pad takes to spring up, how far over the top of his head his tag floats, and how wide it is.
 local POP = 0.45
 local TAG_ABOVE = 1.4
+local TAG_WIDTH = 300
+-- An empty place's podium and runes: how see-through, how long they take to show, how high over the pad (at a
+-- friend's size) its "+" floats; the "+"'s disc, how see-through it is, and the "+" (lifted, as the font's sits below
+-- the middle of its line).
+local GHOST_SEE, GHOST_RUNES, GHOST_IN = 0.5, 0.45, 0.4
+local GHOST_ABOVE = 3
+local INVITE_WIDTH, INVITE_HEIGHT = 56, 56
+local INVITE_SEE = 0.45
+local PLUS_SIZE, PLUS_LIFT = 38, 3
 -- A friend's coming: his beam slamming down, how high over his pad he shows in it and how long he takes to drop,
 -- how loud it is, and the least time between two friends' (a party joined, all of them at once).
 local BEAM, ARRIVE_HIGH, ARRIVE_DROP = 0.14, 1.8, 0.24
@@ -1465,15 +1480,18 @@ local function stepSongs()
 	end
 end
 
--- A party tag: the leader's crown or a ready member's tick, his name, and his level under it.
-local function makeTag(member: Party.Member, leader: boolean): BillboardGui
+-- A party tag: the leader's crown or a ready member's tick, his name, and his level under it; with `removable` (the
+-- leader's view of a member) an X beside the name that takes him out of the party.
+local function makeTag(member: Party.Member, leader: boolean, removable: boolean): BillboardGui
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "PartyTag"
-	gui.Size = UDim2.fromOffset(260, 66)
+	gui.Size = UDim2.fromOffset(TAG_WIDTH, 66)
 	gui.AlwaysOnTop = true
 	gui.LightInfluence = 0
 	gui.ResetOnSpawn = false
-	local holder = UiStyle.frame(gui, UDim2.fromScale(1, 1))
+	gui.Active = removable
+	-- Drawn at the design's size and scaled to the screen by its UIScale, as the tag is (stepParty).
+	local holder = UiStyle.frame(gui, UDim2.fromOffset(TAG_WIDTH, 66))
 	holder.BackgroundTransparency = 1
 	local scale = Instance.new("UIScale")
 	scale.Name = "Fit"
@@ -1496,6 +1514,13 @@ local function makeTag(member: Party.Member, leader: boolean): BillboardGui
 	name.AutomaticSize = Enum.AutomaticSize.X
 	name.Size = UDim2.fromScale(0, 1)
 	name.LayoutOrder = 2
+	if removable then
+		local remove = Widgets.button(row, "X", "Cream", UDim2.fromOffset(32, 32), nil, nil, 20)
+		remove.LayoutOrder = 3
+		remove.Activated:Connect(function()
+			Party.kick(member.userId)
+		end)
+	end
 	if member.level then
 		local level = UiStyle.text(holder, "LEVEL " .. member.level, 18, UiStyle.Colors.Xp, UiStyle.Colors.Edge)
 		level.Size = UDim2.new(1, 0, 0, 22)
@@ -1515,9 +1540,103 @@ local function retag()
 	if state.leader == 0 or #state.members < 2 then
 		return
 	end
+	local me = Players.LocalPlayer.UserId
 	for _, member in state.members do
-		tags[member.userId] = makeTag(member, member.userId == state.leader)
+		tags[member.userId] = makeTag(member, member.userId == state.leader, state.leader == me and member.userId ~= me)
 	end
+end
+
+-- An empty place, while the player may invite (Showcase.invites): a faint podium with dim gold runes, and over it,
+-- where a friend would stand, "+ INVITE", which opens the list to invite from (Party.invite).
+local function addGhost(slot: number): Ghost?
+	local spot = Workspace:GetAttribute("FriendSpot" .. slot)
+	local scale = Workspace:GetAttribute("FriendScale") or 0.75
+	local hall = Workspace:FindFirstChild("Hall")
+	local podiumFolder = hall and hall:FindFirstChild("Podium")
+	local pad = podiumFolder and podiumFolder:FindFirstChild("pad") :: Model?
+	if typeof(spot) ~= "Vector3" or not pad then
+		return nil
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "Ghost" .. slot
+	local copy = pad:Clone()
+	copy:ScaleTo(copy:GetScale() * scale)
+	copy:PivotTo(CFrame.new(spot))
+	for _, part in copy:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.CastShadow = false
+			part.Transparency = 1
+			tween(part, GHOST_IN, { Transparency = GHOST_SEE })
+		end
+	end
+	copy.Parent = folder
+	local box, size = copy:GetBoundingBox()
+	local top = CFrame.new(spot.X, box.Position.Y + size.Y / 2 - 0.08, spot.Z)
+	local p = newPlate(folder, top, scale)
+	colourPlate(p, DEFAULT_AURA)
+	p.runes.ImageTransparency = 1
+	tween(p.runes, GHOST_IN, { ImageTransparency = GHOST_RUNES })
+	p.light.Brightness = 0.5
+	p.motes.Rate = 1.5
+	folder.Parent = Workspace
+
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "InviteTag"
+	gui.Adornee = p.disc
+	gui.StudsOffsetWorldSpace = Vector3.new(0, GHOST_ABOVE * scale, 0)
+	gui.Size = UDim2.fromOffset(INVITE_WIDTH, INVITE_HEIGHT)
+	gui.AlwaysOnTop = true
+	gui.LightInfluence = 0
+	gui.ResetOnSpawn = false
+	gui.Active = true
+	local holder = UiStyle.frame(gui, UDim2.fromOffset(INVITE_WIDTH, INVITE_HEIGHT))
+	holder.BackgroundTransparency = 1
+	local fit = Instance.new("UIScale")
+	fit.Name = "Fit"
+	fit.Parent = holder
+	-- Quiet, as the empty place it marks (owner, 2026-12-07: as Fortnite's): a see-through dark disc with the game's
+	-- own "+" in its middle, no edge and no words, a little darker under the mouse.
+	local invite = Instance.new("TextButton")
+	invite.AutoButtonColor = false
+	invite.Text = ""
+	invite.BackgroundColor3 = Color3.new(0, 0, 0)
+	invite.BackgroundTransparency = INVITE_SEE
+	invite.BorderSizePixel = 0
+	invite.Size = UDim2.fromScale(1, 1)
+	invite.Parent = holder
+	UiStyle.corner(invite, UDim.new(0.5, 0))
+	local cross = Widgets.label(invite, "+", PLUS_SIZE, UiStyle.Colors.Cream, nil, UiStyle.Colors.Edge)
+	cross.Position = UDim2.fromOffset(0, -PLUS_LIFT)
+	invite.MouseEnter:Connect(function()
+		tween(invite, 0.15, { BackgroundTransparency = INVITE_SEE - 0.2 })
+	end)
+	invite.MouseLeave:Connect(function()
+		tween(invite, 0.15, { BackgroundTransparency = INVITE_SEE })
+	end)
+	Widgets.feel(invite)
+	invite.Activated:Connect(Party.invite)
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	return { folder = folder, plate = p, tag = gui }
+end
+
+local function syncGhosts()
+	for slot = 1, Config.Queue.PartySize - 1 do
+		local ghost = ghosts[slot]
+		local empty = inviting and not friends[slot]
+		if empty and not ghost then
+			ghosts[slot] = addGhost(slot)
+		elseif ghost and not empty then
+			ghost.folder:Destroy()
+			ghost.tag:Destroy()
+			ghosts[slot] = nil
+		end
+	end
+end
+
+-- Whether the party's empty places show (Lobby.PlayPage: on its page, while the player may invite).
+function Showcase.invites(on: boolean)
+	inviting = on
+	syncGhosts()
 end
 
 -- Puts the party's other members on their podiums as the party is now, each where he came in.
@@ -1554,6 +1673,7 @@ local function syncParty()
 			addFriend(slot, member.userId, hero)
 		end
 	end
+	syncGhosts()
 	retag()
 end
 
@@ -1596,14 +1716,22 @@ local function stepParty(dt: number)
 			if scale then
 				scale.Scale = fit
 			end
-			gui.Size = UDim2.fromOffset(260 * fit, 66 * fit)
+			gui.Size = UDim2.fromOffset(TAG_WIDTH * fit, 66 * fit)
 		end
+	end
+	for _, ghost in ghosts do
+		ghost.plate.runes.Rotation = (ghost.plate.runes.Rotation + RUNE_TURN * dt) % 360
+		local scale = ghost.tag:FindFirstChild("Fit", true) :: UIScale?
+		if scale then
+			scale.Scale = fit
+		end
+		ghost.tag.Size = UDim2.fromOffset(INVITE_WIDTH * fit, INVITE_HEIGHT * fit)
 	end
 end
 
--- Whether any of the party stands on a podium, for the camera.
+-- Whether any of the party stands on a podium, or its empty places show, for the camera.
 local function partyShown(): boolean
-	return next(friends) ~= nil
+	return next(friends) ~= nil or next(ghosts) ~= nil
 end
 
 function Showcase.start()
@@ -1612,8 +1740,6 @@ function Showcase.start()
 		Workspace:GetAttributeChangedSignal("MenuCamera"):Wait()
 	end
 	local alone = Workspace:GetAttribute("MenuCamera") :: CFrame
-	local partyCamera = Workspace:GetAttribute("PartyCamera")
-	local together = if typeof(partyCamera) == "CFrame" then partyCamera else alone
 	local base = alone
 	-- How far the camera has eased back for the party, 0 to 1.
 	local back = 0
@@ -1631,6 +1757,8 @@ function Showcase.start()
 	RunService.RenderStepped:Connect(function(dt)
 		camera.CameraType = Enum.CameraType.Scriptable
 		back += ((if partyShown() then 1 else 0) - back) * math.min(1, dt * 4 / PARTY_EASE)
+		local partyCamera = Workspace:GetAttribute("PartyCamera")
+		local together = if typeof(partyCamera) == "CFrame" then partyCamera else alone
 		base = alone:Lerp(together, back * back * (3 - 2 * back))
 		local ease = math.min(1, dt * goal.rate)
 		view.x += (goal.x - view.x) * ease

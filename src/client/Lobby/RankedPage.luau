@@ -20,6 +20,8 @@ local RankedPage = {}
 local C = UiStyle.Colors
 local W = Widgets.Colors
 local SETTINGS = Config.Ranked
+-- A tier's badge in the middle's grid, in the room over its name for one this high.
+local TIER_BADGE, TIER_ROOM = 160, 196
 
 -- The tier `data`'s player shows: Sunborn or Master by his place on the ladder (the server's RankShown).
 local function shownTier(data: Profile.Data): number
@@ -28,7 +30,8 @@ end
 
 local function yourRank(page: Frame): (data: Profile.Data) -> ()
 	local _, _, body = Widgets.panel(page, UDim2.fromOffset(440, 690), UDim2.fromOffset(40, 0), nil, "YOUR RANK", 34)
-	local badge = Widgets.badge(body, 1, 250, UDim2.new(0.5, 0, 0, 6), Vector2.new(0.5, 0))
+	-- The one emblem that moves (owner, 2026-12-08).
+	local badge = Widgets.badge(body, 1, 250, UDim2.new(0.5, 0, 0, 6), Vector2.new(0.5, 0), true)
 	local name = Widgets.label(body, "", 46, C.Ink)
 	name.Size = UDim2.new(1, 0, 0, 52)
 	name.Position = UDim2.fromOffset(0, 262)
@@ -122,7 +125,14 @@ local function tiers(page: Frame): (data: Profile.Data) -> ()
 		UiStyle.stroke(glow, C.Xp, 4)
 		glow.Visible = false
 		glow.Name = "Glow"
-		Widgets.badge(cell, tier, 196, UDim2.new(0.5, 0, 0, 8), Vector2.new(0.5, 0))
+		-- Smaller than its room, clear of its neighbours (owner, 2026-12-08).
+		Widgets.badge(
+			cell,
+			tier,
+			TIER_BADGE,
+			UDim2.new(0.5, 0, 0, 8 + (TIER_ROOM - TIER_BADGE) / 2),
+			Vector2.new(0.5, 0)
+		)
 		local name = Widgets.label(cell, tier .. " " .. string.upper(settings.Name), 28, C.Cream, nil, C.Edge)
 		name.Size = UDim2.new(1, 0, 0, 32)
 		name.Position = UDim2.new(0, 0, 1, -72)

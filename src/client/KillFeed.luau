@@ -3,11 +3,14 @@
 --   portrait greyed and struck out, over the call in big lettering. The bigger the call (Config.Kills.Tiers), the
 --   bigger and hotter the lettering: rays turn behind it from tier 3, and on the player's own kills the screen flashes,
 --   the camera kicks and coins burst. Kills by others show smaller, in the killer's team colour; the player's own death
---   reads "YOU HAVE BEEN SLAIN". Only the player's own kills and death sound (a sting per tier); no voices.
+--   reads "YOU HAVE BEEN SLAIN", and a plain kill of one of his team "ALLY SLAIN". Only the player's own kills and
+--   death sound (a sting per tier); no voices. By touch (as Wild Rift's) the others' show in the middle too, smaller,
+--   and not while one of his own holds it; a phone's right side is its buttons'.
 -- * The bounty: coins burst from where the victim fell and fly into the coin counter (Hud's "Coins", whose "Held"
 --   attribute keeps them off the count until they land), with "+300" rising from the spot and a clink per coin.
 --   A kill that leaves a whole team down is followed on the same banner by WIPEOUT.
--- * The feed over the minimap: the last kills as small rows of both portraits, edged in the killer's team colour.
+-- * The feed over the minimap: the last kills as small rows of both portraits, edged in the killer's team colour. Not
+--   by touch: the banners tell every kill, and that corner holds the attack buttons (TouchHud).
 -- A hero felled by a Master shows that Master's portrait, his team's (Config.Master.Portraits), as his killer's, and
 -- one felled by a minion or a warden its team's minion or warden portrait (Config.Minions.Portraits,
 -- Config.Wardens.Portraits), and one felled by the beast its portrait (Config.Beast.Portrait).
@@ -28,6 +31,7 @@ local Boosts = require(ReplicatedStorage.Shared.Boosts)
 local Config = require(ReplicatedStorage.Shared.Config)
 local HeroCamera = require(script.Parent.HeroCamera)
 local Side = require(script.Parent.Side)
+local Touch = require(script.Parent.Touch)
 local UiSound = require(script.Parent.UiSound)
 local UiStyle = require(script.Parent.UiStyle)
 
@@ -37,6 +41,7 @@ local C = UiStyle.Colors
 local SETTINGS = Config.Kills
 local KEY = Config.Beast.Key
 local player = Players.LocalPlayer
+local touch = Touch.on()
 
 -- A banner's boost, or the beast's key by its model's name.
 local function pictured(id: string?): any
@@ -46,8 +51,8 @@ local function pictured(id: string?): any
 	return Config.Boosts.List[id] or (if id == KEY.Model then KEY else nil)
 end
 
--- The two banners: the player's own kills and death big in the middle, everyone else's small on the right. While the
--- player's own shows, PlayerGui's "KillBanner" attribute is set, and the middle's other texts (the respawn timer) step
+-- The two banners: the player's own kills and death big in the middle, everyone else's small on the right (by touch
+-- small in the middle, the right one left out). While the middle one shows, PlayerGui's "KillBanner" attribute is set, and the middle's other texts (the respawn timer) step
 -- aside until it is gone. Where they stand (in the HUD's 1080-high units: from the top, and the right one from the
 -- screen's side), how wide they are, and how long they hold.
 local BANNER_TOP, BANNER_SIDE, MIDDLE_WIDTH, SIDE_WIDTH = 200, 60, 1100, 600
@@ -408,7 +413,8 @@ function KillFeed.start()
 			end
 		end
 
-		local function banner(kill: Kill, kind: string, own: boolean, death: boolean)
+		local function banner(kill: Kill, kind: string, own: boolean, death: boolean, shrink: number?)
+			local shown = size * (shrink or 1)
 			serial += 1
 			local mine = serial
 			if claims then
@@ -484,11 +490,11 @@ function KillFeed.start()
 
 			group.Visible = true
 			group.Position = home
-			groupScale.Scale = size * 2.4
+			groupScale.Scale = shown * 2.4
 			group.Rotation = -6
 			setAlpha(1)
 			textScale.Scale = 1
-			tween(groupScale, 0.34, { Scale = size }, Enum.EasingStyle.Back)
+			tween(groupScale, 0.34, { Scale = shown }, Enum.EasingStyle.Back)
 			tween(group, 0.34, { Rotation = 0 }, Enum.EasingStyle.Back)
 			tween(text, 0.16, { TextTransparency = 0 })
 			tween(text:FindFirstChildOfClass("UIStroke") :: UIStroke, 0.16, { Transparency = 0 })
@@ -548,7 +554,7 @@ function KillFeed.start()
 				if mine ~= serial then
 					return
 				end
-				tween(groupScale, 0.4, { Scale = size * 0.85 })
+				tween(groupScale, 0.4, { Scale = shown * 0.85 })
 				tween(text, 0.4, { TextTransparency = 1 })
 				tween(text:FindFirstChildOfClass("UIStroke") :: UIStroke, 0.4, { Transparency = 1 })
 				tween(line, 0.4, { TextTransparency = 1 })
@@ -567,13 +573,28 @@ function KillFeed.start()
 		return banner
 	end
 
-	local mine = makeBanner(UDim2.new(0.5, 0, 0, BANNER_TOP), MIDDLE_WIDTH, 1, true)
-	local others = makeBanner(
-		UDim2.new(1, -(BANNER_SIDE + SIDE_WIDTH * OTHERS_SCALE / 2), 0, BANNER_TOP),
-		SIDE_WIDTH,
-		OTHERS_SCALE,
-		false
-	)
+	local middle = makeBanner(UDim2.new(0.5, 0, 0, BANNER_TOP), MIDDLE_WIDTH, 1, true)
+	local side = if touch
+		then nil
+		else makeBanner(
+			UDim2.new(1, -(BANNER_SIDE + SIDE_WIDTH * OTHERS_SCALE / 2), 0, BANNER_TOP),
+			SIDE_WIDTH,
+			OTHERS_SCALE,
+			false
+		)
+	-- Until when the middle holds one of the player's own banners (his kill or death, a boost's, the key's).
+	local heldUntil = 0
+	local function mine(kill: Kill, kind: string, own: boolean, death: boolean)
+		heldUntil = os.clock() + HOLD + 0.4
+		middle(kill, kind, own, death)
+	end
+	local function others(kill: Kill, kind: string)
+		if side then
+			side(kill, kind, false, false)
+		elseif os.clock() >= heldUntil then
+			middle(kill, kind, false, false, OTHERS_SCALE)
+		end
+	end
 
 	-- The bounty flying home.
 	local function bounty(kill: Kill)
@@ -726,18 +747,26 @@ function KillFeed.start()
 		end
 		local own = kill.killer == player
 		local death = kill.victim == player
-		addRow(kill)
-		local where = if own or death then mine else others
+		-- By touch, without the feed, a hero felled by a minion or a Master shows on the banner as well.
+		local told = touch or kill.kind ~= "Died"
+		if not touch then
+			addRow(kill)
+		end
 		if death then
 			mine(kill, "Own", false, true)
 		elseif own then
 			mine(kill, kill.kind, true, false)
-		elseif kill.kind ~= "Died" then
-			others(kill, kill.kind, false, false)
+		elseif told then
+			local ally = kill.kind == "Slain" and kill.victimTeam == Side.own()
+			others(kill, if ally then "AllySlain" else kill.kind)
 		end
 		if kill.wipe then
-			task.delay(if death or own or kill.kind ~= "Died" then WIPE_AFTER else 0, function()
-				where(kill, "Wipeout", own, false)
+			task.delay(if death or own or told then WIPE_AFTER else 0, function()
+				if own or death then
+					mine(kill, "Wipeout", own, false)
+				else
+					others(kill, "Wipeout")
+				end
 			end)
 		end
 		if own then
