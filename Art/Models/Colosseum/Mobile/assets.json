@@ -1,0 +1,290 @@
+{
+  "arcade_upper": {
+    "asset": "108540967372048",
+    "share": 0.25,
+    "triangles": [
+      11423,
+      5411
+    ]
+  },
+  "arena_wall": {
+    "asset": "78435509944234",
+    "share": 0.5,
+    "triangles": [
+      11185,
+      5592
+    ]
+  },
+  "armory_stall": {
+    "asset": "118715902993094",
+    "share": 0.5,
+    "triangles": [
+      11060,
+      6971
+    ]
+  },
+  "armory_stall_blue": {
+    "asset": "136608967944048",
+    "share": 0.5,
+    "triangles": [
+      11060,
+      6971
+    ]
+  },
+  "backwall": {
+    "asset": "106511411968701",
+    "share": 0.5,
+    "triangles": [
+      9719,
+      4859
+    ]
+  },
+  "banner_blue": {
+    "asset": "85026967980197",
+    "share": 0.5,
+    "triangles": [
+      11818,
+      5908
+    ]
+  },
+  "banner_red": {
+    "asset": "70925269609694",
+    "share": 0.5,
+    "triangles": [
+      11818,
+      5908
+    ]
+  },
+  "barrels": {
+    "asset": "122692991685151",
+    "share": 0.5,
+    "triangles": [
+      11432,
+      7546
+    ]
+  },
+  "brazier_pillar": {
+    "asset": "87875547591086",
+    "share": 0.5,
+    "triangles": [
+      12358,
+      6178
+    ]
+  },
+  "canopy": {
+    "asset": "126446914807820",
+    "share": 0.25,
+    "triangles": [
+      11468,
+      3174
+    ]
+  },
+  "column_brazier": {
+    "asset": "132115958944625",
+    "share": 0.25,
+    "triangles": [
+      11893,
+      4506
+    ]
+  },
+  "cover_arc": {
+    "asset": "70770576455320",
+    "share": 0.5,
+    "triangles": [
+      11648,
+      5823
+    ]
+  },
+  "cover_blocks": {
+    "asset": "75676816803364",
+    "share": 0.5,
+    "triangles": [
+      9987,
+      4992
+    ]
+  },
+  "cover_ruin": {
+    "asset": "125210723240015",
+    "share": 0.5,
+    "triangles": [
+      12202,
+      7697
+    ]
+  },
+  "crates": {
+    "asset": "85270245559471",
+    "share": 0.5,
+    "triangles": [
+      11151,
+      7117
+    ]
+  },
+  "cypress": {
+    "asset": "101474004787321",
+    "share": 0.5,
+    "triangles": [
+      12540,
+      6659
+    ]
+  },
+  "dais": {
+    "asset": "117177926635993",
+    "share": 0.5,
+    "triangles": [
+      9835,
+      4917
+    ]
+  },
+  "dais_blue": {
+    "asset": "99809279521463",
+    "share": 0.5,
+    "triangles": [
+      9835,
+      4917
+    ]
+  },
+  "festoon": {
+    "asset": "78794867884403",
+    "share": 0.5,
+    "triangles": [
+      11975,
+      9356
+    ]
+  },
+  "gate": {
+    "asset": "96048320229675",
+    "share": 0.5,
+    "triangles": [
+      11069,
+      7377
+    ]
+  },
+  "pad": {
+    "asset": "90083223100630",
+    "share": 0.5,
+    "triangles": [
+      12015,
+      6006
+    ]
+  },
+  "pillar_broken": {
+    "asset": "97579128257863",
+    "share": 0.5,
+    "triangles": [
+      9950,
+      4975
+    ]
+  },
+  "pillar_whole": {
+    "asset": "93382591589503",
+    "share": 0.5,
+    "triangles": [
+      11955,
+      5976
+    ]
+  },
+  "plateau": {
+    "asset": "107229520606702",
+    "share": 0.5,
+    "triangles": [
+      11820,
+      6492
+    ]
+  },
+  "rubble": {
+    "asset": "95286259050139",
+    "share": 0.5,
+    "triangles": [
+      12424,
+      6212
+    ]
+  },
+  "shrub": {
+    "asset": "133252739122650",
+    "share": 0.5,
+    "triangles": [
+      12170,
+      11294
+    ]
+  },
+  "stairs": {
+    "asset": "130934626672333",
+    "share": 0.5,
+    "triangles": [
+      10785,
+      5391
+    ]
+  },
+  "stands": {
+    "asset": "85323771488355",
+    "share": 0.5,
+    "triangles": [
+      11351,
+      6996
+    ]
+  },
+  "statue": {
+    "asset": "133837274056678",
+    "share": 0.5,
+    "triangles": [
+      12067,
+      6033
+    ]
+  },
+  "terrace": {
+    "asset": "71462530911126",
+    "share": 0.5,
+    "triangles": [
+      11249,
+      5623
+    ]
+  },
+  "throne": {
+    "asset": "83649333880364",
+    "share": 0.5,
+    "triangles": [
+      11114,
+      5613
+    ]
+  },
+  "throne_blue": {
+    "asset": "119357927539146",
+    "share": 0.5,
+    "triangles": [
+      11114,
+      5613
+    ]
+  },
+  "wall_brazier": {
+    "asset": "101928562876562",
+    "share": 0.5,
+    "triangles": [
+      12176,
+      6088
+    ]
+  },
+  "wall_door": {
+    "asset": "134738096952666",
+    "share": 0.5,
+    "triangles": [
+      11648,
+      7012
+    ]
+  },
+  "wall_plain": {
+    "asset": "90797301666531",
+    "share": 0.5,
+    "triangles": [
+      11702,
+      5851
+    ]
+  },
+  "weapon_rack": {
+    "asset": "99279891730998",
+    "share": 0.5,
+    "triangles": [
+      11437,
+      7115
+    ]
+  }
+}

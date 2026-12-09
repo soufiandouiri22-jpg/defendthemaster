@@ -1172,7 +1172,8 @@ Config.Minions = {
 -- through its enemy; with `ShotsFrom = "Hand"` they are seen leaving the hand that holds his weapon
 -- rather than where his shots leave him (HeroControls). With a `Seek` its projectiles turn on their way (`Turn`
 -- radians a second, HeroKit.seek) each towards an enemy within its Range and `Angle` (degrees across, the cone
--- indicator's) with no wall between, the nearest first and round again when there are fewer (HeroKit.seekShare), each
+-- indicator's) with no wall between, heroes only while there is one, the nearest first and round again when there are
+-- fewer (HeroKit.seekShare), each
 -- striking for itself and through the others on its way to its own, or all towards the crosshair when there is none; they hang `Split` seconds where they split from
 -- his weapon first, those of the fan's sides sliding out to his left and right (HeroControls). Its `Turns` (degrees to his right, one a release) turn each
 -- release from the crosshair where its motion swings his weapon across, so they go where it points. A Throw's
@@ -1210,7 +1211,8 @@ Config.Minions = {
 -- the way once for their own `Damage` and `Ratio`. A Strike's `Busy` keeps him in it till that many seconds, when its
 -- motion goes on past its last strike.
 -- A "Flurry" with `Zap` shoots lightning from the point of his weapon at each of its `Hits` (LightningEffects.zap),
--- each at one enemy the sweep reaches, the nearest `Targets` taking them in turn (HeroKit.zapTarget), or straight
+-- each at one enemy the sweep reaches, the nearest `Targets` taking them in turn, heroes only while it reaches one
+-- (HeroKit.zapTarget), or straight
 -- ahead to its `Range` when it reaches no one. A Flurry's `Beam` is a laser beam `Width` studs thick from his upper
 -- body along its sweep, from `From` to `To` seconds into its motion (HeroControls). A Flurry's `Orbit` sends his
 -- Projectile that Returns out of his hand at `From` (out over `Out` seconds) to circle `Radius` studs round him at
@@ -2077,7 +2079,8 @@ Config.Heroes = {
 				-- Three shocks in quick succession from his sword's point (owner, 2026-10-31), while he holds it
 				-- thrust straight ahead, its point 11 studs out, from 0.45 to 1.27 seconds into the clip
 				-- (Tools/clip_hits.py); the 100 damage of the one swing before, split in three. They share themselves
-				-- out over the nearest three enemies in front of him: one takes all three, two take two and one.
+				-- out over the nearest three enemies in front of him: one takes all three, two take two and one; heroes
+				-- only while there is one (owner, 2026-12-09).
 				Hits = { 0.5, 0.65, 0.8 },
 				Damage = 35,
 				Ratio = 0.35,

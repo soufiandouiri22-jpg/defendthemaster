@@ -2,7 +2,9 @@
 -- * "Auto", Wild Rift's: a tap on an attack locks the aim (HeroCamera.assist) on the best foe in its reach in a cone
 --   round the crosshair, where nothing stands in between, picked by TARGET (Settings.Target: the closest, the lowest
 --   share of his health, or the least health); the attack goes to him and, as on desktop, every hit of it follows the
---   aim to the end. Held, the attack button keeps the lock on whom it picks. Without a foe the crosshair aims.
+--   aim to the end. An enemy hero there goes before every minion, Master and beast, as Wild Rift's champions do
+--   (owner, 2026-12-09: an E went to a minion by the hero walked up to). Held, the attack button keeps the lock on whom
+--   it picks, until a hero comes in reach of one locked on something else. Without a foe the crosshair aims.
 -- * "Crosshair": a tap goes exactly where the crosshair is, as a click does; only while a finger turns the camera, a
 --   foe close to the crosshair slows it a little and draws it a little towards him.
 -- A gold ring marks the foe locked on.
@@ -79,7 +81,10 @@ local function health(instance: Instance): (number, number)
 	return now / math.max(1, instance:GetAttribute("MaxHealth") or now), now
 end
 
--- The best foe within `reach` studs of him and `cone` degrees of the camera's look that he can see, by `rule`.
+local hero = HeroKit.hero
+
+-- The best foe within `reach` studs of him and `cone` degrees of the camera's look that he can see, by `rule`; a hero
+-- before any other.
 local function pick(reach: number, cone: number, rule: string): Instance?
 	local character = player.Character
 	local from = root()
@@ -113,8 +118,9 @@ local function pick(reach: number, cone: number, rule: string): Instance?
 		end
 		local share, left = health(instance)
 		local score = if rule == "LowestShare" then share elseif rule == "LowestHealth" then left else apart
-		-- The nearer the crosshair, the better among equals.
-		score += angle * 1e-4
+		-- The nearer the crosshair, the better among equals; anything but a hero after every hero, more than any
+		-- health or distance.
+		score += angle * 1e-4 + (if hero(instance) then 0 else 1e9)
 		if score < bestScore then
 			best, bestScore = instance, score
 		end
@@ -136,7 +142,8 @@ function TouchAim.tap(key: string): boolean
 	return foe ~= nil
 end
 
--- While the attack button is held, with Auto: the lock stays on whom it picked while he is in reach, else on the next.
+-- While the attack button is held, with Auto: the lock stays on whom it picked while he is in reach, else on the next;
+-- a lock on anything but a hero goes over to a hero come in reach.
 function TouchAim.holding()
 	if not tapAuto() then
 		return
@@ -152,6 +159,11 @@ function TouchAim.holding()
 	end
 	if not keep then
 		locked = pick(reach, CONE, Preferences.get("Target") or "Closest")
+	elseif not hero(current :: Instance) then
+		local better = pick(reach, CONE, Preferences.get("Target") or "Closest")
+		if better and hero(better) then
+			locked = better
+		end
 	end
 	lockedUntil = now + HOLD
 end

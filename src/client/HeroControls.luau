@@ -501,14 +501,15 @@ local function zapLater(character: Model, kit: any)
 				else facing
 			local range, angle = HeroKit.flurryStrike(kit, time)
 			local from = weaponPoint(character, root)
-			local reached, positions = {}, {}
+			local reached, positions, instances = {}, {}, {}
 			for _, foe in HeroKit.foes(character:GetAttribute("Team"), zapExtents) do
 				if HeroKit.swingStrikes(muzzle, direction, range, angle, foe.body) then
 					table.insert(reached, foe.body)
 					table.insert(positions, foe.body.position)
+					table.insert(instances, foe.instance)
 				end
 			end
-			local target = HeroKit.zapTarget(kit, hit, muzzle, positions)
+			local target = HeroKit.zapTarget(kit, hit, muzzle, positions, instances)
 			UiSound.at("Zap", from)
 			if target then
 				local body = reached[target]

@@ -392,16 +392,34 @@ function HeroKit.flurryStrike(kit: any, time: number): (number, number, boolean)
 	return if slam then kit.SlamRadius else kit.Range, if slam then 360 else kit.Angle, slam
 end
 
--- Which of the enemies a Zap flurry's (`kit`) `hit`th shock (from 1) reaches, at `positions`, it strikes (an index
--- into them), seen from `origin`: the nearest `kit.Targets` of them take its shocks in turn, nearest first, so one
--- enemy takes them all and two share them, the nearer taking the extra one. Nil when it reaches no one.
-function HeroKit.zapTarget(kit: any, hit: number, origin: Vector3, positions: { Vector3 }): number?
-	if #positions == 0 then
-		return nil
+-- Whether `instance` is a hero, a player's or a bot's (not a minion, Master or beast).
+function HeroKit.hero(instance: Instance): boolean
+	return instance:IsA("Model") and instance:GetAttribute("Hero") ~= nil
+end
+
+-- Which of the enemies a Zap flurry's (`kit`) `hit`th shock (from 1) reaches, `instances` at `positions`, it strikes
+-- (an index into them), seen from `origin`: the nearest `kit.Targets` of them take its shocks in turn, nearest first,
+-- so one enemy takes them all and two share them, the nearer taking the extra one. Heroes only while it reaches one
+-- (owner, 2026-12-09: Brontar's shocks went to the minions by the hero). Nil when it reaches no one.
+function HeroKit.zapTarget(
+	kit: any,
+	hit: number,
+	origin: Vector3,
+	positions: { Vector3 },
+	instances: { Instance }
+): number?
+	local heroes = false
+	for _, instance in instances do
+		heroes = heroes or HeroKit.hero(instance)
 	end
 	local order = {}
 	for i in positions do
-		table.insert(order, i)
+		if not heroes or HeroKit.hero(instances[i]) then
+			table.insert(order, i)
+		end
+	end
+	if #order == 0 then
+		return nil
 	end
 	table.sort(order, function(a, b)
 		return (positions[a] - origin).Magnitude < (positions[b] - origin).Magnitude

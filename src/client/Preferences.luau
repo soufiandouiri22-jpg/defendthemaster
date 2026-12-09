@@ -1,5 +1,6 @@
 -- The player's settings (design 17, Shared.Profile's Settings) at work: the sound groups in SoundService ("Music",
--- "Effects", "Interface", each at Master times its own volume; the menu's music only with MenuMusic on), the shadows,
+-- "Effects", "Interface", each at Master times its own volume; the menu's music only with MenuMusic on), the shadows
+-- (by touch TouchShadows, else Shadows),
 -- whether damage numbers show, the mouse's and a finger's speed on the camera, and the touch controls' choices and
 -- layout (TouchHud, TouchLayout). The saved settings come from the profile
 -- (ProfileClient); the settings page may try values first (Preferences.preview) before it saves them.
@@ -11,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 
 local Profile = require(ReplicatedStorage.Shared.Profile)
 local ProfileClient = require(script.Parent.ProfileClient)
+local Touch = require(script.Parent.Touch)
 
 local Preferences = {}
 
@@ -57,7 +59,7 @@ end
 local function apply(values: Profile.Settings)
 	current = values
 	setVolumes()
-	Lighting.GlobalShadows = values.Shadows
+	Lighting.GlobalShadows = if Touch.on() then values.TouchShadows else values.Shadows
 	changed:Fire(values)
 end
 

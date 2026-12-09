@@ -14,7 +14,10 @@ export type Settings = {
 	Effects: number,
 	Interface: number,
 	MenuMusic: boolean,
+	-- The sun's shadows: with a mouse and keys, and by touch on their own (client Preferences), off there at first, so
+	-- a phone runs cooler (owner, 2026-12-09), as Wild Rift and Fortnite start a phone on lower graphics.
 	Shadows: boolean,
+	TouchShadows: boolean,
 	DamageNumbers: boolean,
 	-- Whether the chat shows at all, and whether he is in its ALL channel with the other team (client Chat, server
 	-- ChatService).
@@ -140,6 +143,7 @@ function Profile.defaultSettings(): Settings
 		Interface = 1,
 		MenuMusic = true,
 		Shadows = true,
+		TouchShadows = false,
 		DamageNumbers = true,
 		Chat = true,
 		AllChat = true,

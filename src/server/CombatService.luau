@@ -496,24 +496,29 @@ local function seekPoint(p: Projectile): Vector3?
 end
 
 -- The enemies a Throw's Seek (`kit`) can go at from `origin`, nearest first: within its Range and its Seek's Angle
--- (degrees across) of `facing`, round, with no wall between unless they fly `through` walls.
+-- (degrees across) of `facing`, round, with no wall between unless they fly `through` walls. Heroes only while there is
+-- one (owner, 2026-12-09, as Brontar's shocks: HeroKit.zapTarget).
 local function seekTargets(team: string, origin: Vector3, facing: Vector3, kit: any, through: boolean): { Instance }
 	walls.FilterDescendantsInstances = HeroKit.leapIgnore()
 	local found = {}
+	local heroes = false
 	for _, enemy in enemiesNear(team, origin, kit.Range) do
 		local offset = HeroKit.flat(enemy.position - origin)
 		local ahead = offset.Magnitude < 1
 			or math.deg(math.acos(math.clamp(offset.Unit:Dot(facing), -1, 1))) <= kit.Seek.Angle / 2
 		if ahead and (through or not Workspace:Raycast(origin, enemy.position - origin, walls)) then
 			table.insert(found, { instance = enemy.instance, distance = offset.Magnitude })
+			heroes = heroes or HeroKit.hero(enemy.instance)
 		end
 	end
 	table.sort(found, function(a, b)
 		return a.distance < b.distance
 	end)
 	local targets = {}
-	for i, t in found do
-		targets[i] = t.instance
+	for _, t in found do
+		if not heroes or HeroKit.hero(t.instance) then
+			table.insert(targets, t.instance)
+		end
 	end
 	return targets
 end
@@ -1241,14 +1246,15 @@ local function act(player: Instance, key: string, aim: Vector3): (boolean, Vecto
 					return
 				end
 				local origin = HeroKit.muzzle(standing.Position)
-				local reached, positions = {}, {}
+				local reached, positions, instances = {}, {}, {}
 				for _, enemy in enemiesNear(team, origin, reach) do
 					if HeroKit.swingStrikes(origin, facing, reach, angle, enemy) then
 						table.insert(reached, enemy)
 						table.insert(positions, enemy.position)
+						table.insert(instances, enemy.instance)
 					end
 				end
-				local target = HeroKit.zapTarget(kit, hit, origin, positions)
+				local target = HeroKit.zapTarget(kit, hit, origin, positions, instances)
 				if target then
 					damage(player, character, reached[target], amount, magic)
 				end

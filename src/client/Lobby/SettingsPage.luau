@@ -453,8 +453,17 @@ function SettingsPage.open(gui: Instance, api: any)
 		Widgets.label(keyBox, key[2], 24, C.Cream)
 	end
 
-	controls.Shadows = toggleRow(pages.Graphics, "Shadows", "SHADOWS", 1, values, changed)
-	note(pages.Graphics, "Shadows look best, but turning them off makes the game run smoother on slower computers.", 2)
+	if touch then
+		controls.TouchShadows = toggleRow(pages.Graphics, "TouchShadows", "SHADOWS", 1, values, changed)
+		note(pages.Graphics, "Shadows look best, but with them off your phone runs smoother and stays cooler.", 2)
+	else
+		controls.Shadows = toggleRow(pages.Graphics, "Shadows", "SHADOWS", 1, values, changed)
+		note(
+			pages.Graphics,
+			"Shadows look best, but turning them off makes the game run smoother on slower computers.",
+			2
+		)
+	end
 
 	controls.DamageNumbers = toggleRow(pages.Interface, "DamageNumbers", "DAMAGE NUMBERS", 1, values, changed)
 	note(pages.Interface, "The numbers that rise from what your hero hits in a match.", 2)

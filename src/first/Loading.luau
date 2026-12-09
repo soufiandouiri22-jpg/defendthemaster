@@ -564,7 +564,7 @@ function Loading.show()
 	-- Everything on it comes in together once its pictures have loaded (at once when they came along with a
 	-- teleport), or after PICTURES seconds.
 	local content = gui:FindFirstChild("Content", true)
-	-- By touch plain black under the turn screen until the screen has turned sideways (Orientation).
+	-- By touch plain black until the screen has turned sideways (Orientation).
 	if content and content:IsA("GuiObject") and Orientation.touch() then
 		local function sideways()
 			content.Visible = not Orientation.upright()
