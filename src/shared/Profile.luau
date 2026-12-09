@@ -14,8 +14,9 @@ export type Settings = {
 	Effects: number,
 	Interface: number,
 	MenuMusic: boolean,
-	-- The sun's shadows: with a mouse and keys, and by touch on their own (client Preferences), off there at first, so
-	-- a phone runs cooler (owner, 2026-12-09), as Wild Rift and Fortnite start a phone on lower graphics.
+	-- The sun's shadows: with a mouse and keys, and by touch on their own (client Preferences), so a phone can run
+	-- cooler without them; on at first there too (owner, 2026-12-09: off they cost a phone a sixth less of its GPU's
+	-- time, but looked flat).
 	Shadows: boolean,
 	TouchShadows: boolean,
 	DamageNumbers: boolean,
@@ -143,7 +144,7 @@ function Profile.defaultSettings(): Settings
 		Interface = 1,
 		MenuMusic = true,
 		Shadows = true,
-		TouchShadows = false,
+		TouchShadows = true,
 		DamageNumbers = true,
 		Chat = true,
 		AllChat = true,
@@ -161,6 +162,12 @@ end
 -- match pays its bonus (MatchEnd) and his first matches show their tips (client Tips, Lobby.Hints).
 function Profile.newGames(data: Data): number
 	return math.max(0, data.Stats.Games - (data.NewAt or 0))
+end
+
+-- Whether `data`'s player searching alone for `mode` gets a training match (QueueService, Config.Bots.Training): his
+-- first match, in Quick Play.
+function Profile.training(data: Data, mode: string, partySize: number): boolean
+	return mode == "QuickPlay" and partySize == 1 and Profile.newGames(data) == 0
 end
 
 -- Whether `data` owns `hero`: every starter hero, and those bought or earned.

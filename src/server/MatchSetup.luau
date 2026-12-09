@@ -2,8 +2,9 @@
 -- MemoryStore hash map "Matches" (keyed by the server's PrivateServerId) holds its mode and teams: only its players
 -- are let in, each on his team (the "Team" attribute), and the match waits up to Config.Draft.Arrive seconds for them;
 -- whoever did not come is played by a bot. Without a record (Studio, or the match place before the lobby exists) it is
--- a match of whoever comes in, all on Blue, in Quick Play (in Studio the Workspace attribute "Mode" may say "Ranked"
--- and "TestTeam" "Red").
+-- a match of whoever comes in, all on Blue, in Quick Play (in Studio the Workspace attribute "Mode" may say "Ranked",
+-- "TestTeam" "Red" and "Training" make it a training match). A training match (a new player's first, QueueService) has
+-- the Workspace attribute "Training" for the clients.
 -- Someone who comes into the match place on his own once the lobby exists is sent there.
 
 local DataStoreService = game:GetService("DataStoreService")
@@ -32,6 +33,8 @@ export type Record = {
 	-- The server's access code, which its players keep in their data while it runs (Profile.Data.Match), so one who
 	-- left can come back (QueueService's Reconnect).
 	code: string?,
+	-- A new player's first match, he and bots only, the bots playing easy (Config.Bots.Training).
+	training: boolean?,
 }
 
 export type Slot = {
@@ -104,6 +107,27 @@ function MatchSetup.queued(): boolean
 	return record ~= nil
 end
 
+-- Whether this is a training match (Config.Bots.Training).
+function MatchSetup.training(): boolean
+	if record then
+		return record.training == true
+	end
+	return RunService:IsStudio() and Workspace:GetAttribute("Training") == true
+end
+
+-- Whether `team`'s bots are the trainee's enemies in a training match: no player of the match is on it.
+function MatchSetup.trainingFoe(team: string?): boolean
+	if not team or not MatchSetup.training() then
+		return false
+	end
+	for _, player in Players:GetPlayers() do
+		if player:GetAttribute("Team") == team then
+			return false
+		end
+	end
+	return true
+end
+
 -- The match is over: its verdict is kept for good in the DataStore VERDICTS, "Played", so the strikes of those who
 -- left it stand (QueueService); a match that never got here (its server went down, or everyone left it) has none, and
 -- leaving it does not count, as in League of Legends. Then its record goes, so nobody who left is offered to come
@@ -168,6 +192,7 @@ function MatchSetup.start()
 		mode = "Ranked"
 	end
 	Workspace:SetAttribute("Mode", mode)
+	Workspace:SetAttribute("Training", if MatchSetup.training() then true else nil)
 	Workspace:SetAttribute("Phase", "Waiting")
 	Remote.event("ClientReady", 1, function(player)
 		player:SetAttribute("Loaded", 1)

@@ -9,6 +9,9 @@
 -- assignment, after their clients have shown the match's cards ("Lineup", from the cards every party brought into the
 -- queue) and sent them along as their teleport's screen (VersusView.travel). In Studio (no teleports) the queue runs in
 -- this server alone and only shows the cards and says a match was found.
+-- A new player who searches alone for Quick Play gets his first match at once as a training match (Profile.training,
+-- owner 2026-12-09, as League's intro bots): no queue, he and three bots against four, the bots easy
+-- (Config.Bots.Training).
 -- It runs in a match as well (owner, 2026-11-01): Play Again on the end screen queues the party from there (MatchEnd),
 -- its cards come over the end screen and it goes straight to the next match, without the lobby in between. Who is in
 -- a party comes from the lobby's PartyService there, from MatchEnd here; a match server only matchmakes while some
@@ -61,7 +64,8 @@ local PREPARE = 5
 -- A party in the queue: its players' ids, average hidden rating, since when, its lobby server, and its players' cards
 -- (Shared.Lineup, by their ids as strings) for the lineup every player of the match sees before his teleport.
 type Entry = { ids: { number }, rating: number, at: number, job: string, cards: { [string]: Lineup.Card }? }
--- `delayUntil`: a party with a leaver's delay (Shared.Leavers) comes into the queue only then.
+-- `delayUntil`: a party with a leaver's delay (Shared.Leavers) comes into the queue only then. `training`: a new
+-- player's training match is being made for him, outside the queue.
 type Search = {
 	mode: string,
 	since: number,
@@ -69,6 +73,7 @@ type Search = {
 	renewed: number,
 	found: boolean,
 	delayUntil: number?,
+	training: boolean?,
 }
 
 -- The parties of this server that wait, by their leader's id.
@@ -309,7 +314,9 @@ function QueueService.cancel(leader: number, why: string?)
 	end
 end
 
--- Puts `player`'s party in the queue for `mode`, when he leads it.
+local startTraining: (leader: number, s: Search) -> ()
+
+-- Puts `player`'s party in the queue for `mode`, when he leads it; a new player alone gets his training match.
 function QueueService.join(player: Player, mode: any)
 	if typeof(mode) ~= "string" or not table.find(SETTINGS.Modes, mode) then
 		return
@@ -330,6 +337,8 @@ function QueueService.join(player: Player, mode: any)
 	local ids = {}
 	local heroes = {}
 	local now = os.time()
+	local own = ProfileService.get(player)
+	local training = own ~= nil and Profile.training(own, mode, #members)
 	-- A leaver's delay holds the whole party, the longest of its members' (Shared.Leavers).
 	local delay = 0
 	for _, member in members do
@@ -378,6 +387,11 @@ function QueueService.join(player: Player, mode: any)
 		return
 	end
 	tell(leader)
+	if training then
+		s.training = true
+		task.spawn(startTraining, leader, s)
+		return
+	end
 	task.spawn(put, leader, s)
 end
 
@@ -443,37 +457,41 @@ local function cardsOf(entries: { { key: string, value: Entry } }, keys: { strin
 	return cards
 end
 
--- The lineup the match's players see before their teleport (VersusView.travel), with the `seed` of its bots' heroes.
+-- The lineup the match's players see before their teleport (VersusView.travel), with the `seed` of its bots' heroes;
+-- `training` for a training match.
 local function lineupOf(
 	mode: string,
 	teams: { [string]: { number } },
 	cards: { [string]: Lineup.Card },
-	seed: number
+	seed: number,
+	training: boolean?
 ): any
-	return { mode = mode, teams = teams, cards = cards, seed = seed }
+	return { mode = mode, teams = teams, cards = cards, seed = seed, training = training }
 end
 
--- Reserves the match's server and hands out the assignments, with the lineup.
+-- Reserves the match's server and hands out the assignments, with the lineup; `training` makes it a training match
+-- (MatchSetup.training). Whether it did.
 local function startMatch(
 	mode: string,
 	keys: { string },
 	teams: { [string]: { number } },
 	parties: { { number } },
-	cards: { [string]: Lineup.Card }
-)
+	cards: { [string]: Lineup.Card },
+	training: boolean?
+): boolean
 	local ok, code, privateId = pcall(TeleportService.ReserveServer, TeleportService, Config.Places.Match :: number)
 	if not ok or not code then
 		warn("[QueueService] ReserveServer failed:", code)
-		return
+		return false
 	end
 	local seed = rng:NextInteger(1, 2 ^ 30)
-	local record = { mode = mode, teams = teams, parties = parties, seed = seed, code = code }
+	local record = { mode = mode, teams = teams, parties = parties, seed = seed, code = code, training = training }
 	local matches = MemoryStoreService:GetHashMap("Matches")
 	local written = retry(function()
 		matches:SetAsync(privateId, record, MATCH_LIFE)
 	end)
 	if not written then
-		return
+		return false
 	end
 	local assignments = MemoryStoreService:GetHashMap("Assignments")
 	local assignment = {
@@ -481,7 +499,7 @@ local function startMatch(
 		mode = mode,
 		id = HttpService:GenerateGUID(false),
 		at = Workspace:GetServerTimeNow(),
-		lineup = lineupOf(mode, teams, cards, seed),
+		lineup = lineupOf(mode, teams, cards, seed, training),
 	}
 	for _, ids in teams do
 		for _, id in ids do
@@ -495,6 +513,41 @@ local function startMatch(
 		retry(function()
 			map:RemoveAsync(key)
 		end)
+	end
+	return true
+end
+
+-- `leader`'s training match: he on Blue, bots in every other place; the teleport comes with its assignment
+-- (checkAssignments), in Studio it is only announced. Without a server he searches as anyone.
+function startTraining(leader: number, s: Search)
+	local player = playerOf(leader)
+	if not player then
+		return
+	end
+	local teams = { Blue = { leader }, Red = {} }
+	local cards = { [tostring(leader)] = Lineup.card(player) }
+	TraceService.mark("queue.training", { online = online }, player)
+	if not online then
+		s.found = true
+		tell(leader)
+		send(leader, "Lineup", lineupOf(s.mode, teams, cards, rng:NextInteger(1, 2 ^ 30), true))
+		send(
+			leader,
+			"Notice",
+			"Training match ready! Teleporting only works in the published game: in Studio, play the match place itself.",
+			false
+		)
+		task.delay(4, function()
+			if searching[leader] == s then
+				searching[leader] = nil
+				tell(leader)
+			end
+		end)
+		return
+	end
+	if not startMatch(s.mode, {}, teams, { { leader } }, cards, true) and searching[leader] == s then
+		s.training = nil
+		put(leader, s)
 	end
 end
 
@@ -546,7 +599,7 @@ end
 local function report(mode: string)
 	local mine = false
 	for _, s in searching do
-		mine = mine or (not s.found and not s.delayUntil and s.mode == mode)
+		mine = mine or (not s.found and not s.delayUntil and not s.training and s.mode == mode)
 	end
 	if not mine then
 		return
@@ -568,7 +621,7 @@ local function report(mode: string)
 	end
 	local now = Workspace:GetServerTimeNow()
 	for leader, s in searching do
-		if not s.found and not s.delayUntil and s.mode == mode then
+		if not s.found and not s.delayUntil and not s.training and s.mode == mode then
 			local own: Entry? = nil
 			for _, entry in entries do
 				if entry.key == tostring(leader) then
@@ -687,7 +740,7 @@ local function checkAssignments()
 			local ok, assignment = pcall(assignments.GetAsync, assignments, tostring(leader))
 			if ok and assignment and (assignment.at or 0) >= s.since - 1 then
 				task.spawn(teleport, leader, s, assignment)
-			elseif os.clock() - s.renewed > RENEW then
+			elseif not s.training and os.clock() - s.renewed > RENEW then
 				task.spawn(put, leader, s)
 			end
 		end

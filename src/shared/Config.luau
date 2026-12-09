@@ -4124,7 +4124,7 @@ Config.Respawn = {
 -- archer (a hero whose combo shoots, as Rowan) keeps `Keep` studs from an enemy hero, hops away from one within
 -- `Flee`, looses his fan of arrows at a hero within `Fan` of its range, and into minions when 3 stand within `Crowd`
 -- studs of the one he aims at. Only in the modes `Buys` lists (Config.Queue.Modes) does a bot shop, in every mode now
--- (owner, 2026-11-25; Ranked only from 2026-11-06; easier bots in Quick Play may come later): at the armory it buys
+-- (owner, 2026-11-25; Ranked only from 2026-11-06; easier bots only in a training match, `Training`): at the armory it buys
 -- its hero's build in
 -- `Builds`, or else the one the armory recommends him (Config.ClassBuilds), in order, its parts first while the whole
 -- is too dear, and it drinks a potion below `PotionAt` of its health.
@@ -4152,7 +4152,22 @@ Config.Respawn = {
 -- 2026-11-27: it matters most): its key, lying for its team or for anyone, then the serpent itself, and with the key
 -- it lets the serpent loose at once. Only a fight with an enemy hero within `Sight` keeps it, while he or it struck
 -- the other in the last `Busy` seconds, or one at its own Master.
+-- A new player's first match is a training match (owner, 2026-12-09, as League's intro bots; QueueService): he and
+-- three bots against four, every bot playing by `Training` over the rest (slower to answer, longer rests, wider
+-- misses, fewer potions, going after an enemy hero only within `Hunt` studs, not across the arena), the bots of the
+-- team without a player striking for `Damage` of what they would.
 Config.Bots = {
+	Training = {
+		Reaction = { Min = 2.4, Max = 4 },
+		Rest = 1.8,
+		Lead = 0.5,
+		Miss = 4.5,
+		Stray = 10,
+		Potions = 1,
+		PotionAt = 0.15,
+		Hunt = 45,
+		Damage = 0.6,
+	},
 	Answer = 3,
 	Busy = 4,
 	Retreat = 0.3,

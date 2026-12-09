@@ -569,7 +569,8 @@ local function rewardsBand(parent: Instance, rewards: any, y: number)
 		rankText.Position = UDim2.fromOffset(64, 40)
 		rankText.TextTruncate = Enum.TextTruncate.AtEnd
 	else
-		local mode = Widgets.label(rankCell, "QUICK PLAY", 26, C.Cream, nil, C.Edge)
+		local training = Workspace:GetAttribute("Training") == true
+		local mode = Widgets.label(rankCell, if training then "TRAINING" else "QUICK PLAY", 26, C.Cream, nil, C.Edge)
 		mode.Size = UDim2.new(1, 0, 0, 30)
 		mode.Position = UDim2.fromOffset(0, 6)
 		local note = Widgets.label(rankCell, "NO LP", 18, C.Gold)

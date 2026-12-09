@@ -43,7 +43,8 @@ local TraceService = require(script.Parent.TraceService)
 
 local BotService = {}
 
-local SETTINGS = Config.Bots
+-- Config.Bots, in a training match with its Training over it (BotService.start).
+local SETTINGS: any = Config.Bots
 local TICK = 0.1
 -- How often a bot works out its way round the walls again, and how far its goal may move before it does sooner; with
 -- no way found, how soon it tries again.
@@ -1096,9 +1097,19 @@ local function playerNear(team: string, hero: Target): boolean
 end
 
 -- The enemy hero `b` goes after, of `heroes` (Config.Bots): the one it chose while nobody else of its team fights him
--- too or no free one is left, else the nearest free one, else the nearest to help.
+-- too or no free one is left, else the nearest free one, else the nearest to help; in a training match only one within
+-- Hunt studs.
 local function choosePrey(b: Bot, heroes: { Target }): Target?
 	local root = b.root :: BasePart
+	if SETTINGS.Hunt then
+		local near = {}
+		for _, hero in heroes do
+			if HeroKit.flat(hero.position - root.Position).Magnitude <= SETTINGS.Hunt then
+				table.insert(near, hero)
+			end
+		end
+		heroes = near
+	end
 	local free = {}
 	local current: Target? = nil
 	for _, hero in heroes do
@@ -1840,6 +1851,13 @@ export type Layout = {
 
 -- `heroes`: per team the heroes the draft picked for its bots' places.
 function BotService.start(layout: Layout, heroes: { [string]: { string } }?)
+	if MatchSetup.training() then
+		local easy = table.clone(Config.Bots) :: any
+		for key, value in Config.Bots.Training do
+			easy[key] = value
+		end
+		SETTINGS = easy
+	end
 	for team, list in heroes or {} do
 		waiting[team] = table.clone(list)
 	end

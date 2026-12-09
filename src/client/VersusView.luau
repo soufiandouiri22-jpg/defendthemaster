@@ -504,8 +504,9 @@ local function keyOf(entry: Entry): string
 	}, "|")
 end
 
--- Builds the screen; returns its gui and its cards by team and place.
-local function build(): (ScreenGui, { [string]: Card })
+-- Builds the screen; returns its gui and its cards by team and place. For a `training` match the line between the
+-- rows says so in place of a tip.
+local function build(training: boolean?): (ScreenGui, { [string]: Card })
 	local gui = UiStyle.screen("Versus", player:WaitForChild("PlayerGui"), 1001)
 	gui.ScreenInsets = Enum.ScreenInsets.None
 	-- Its cards sound on the mouse and a click also with the match's loading screen still up under them (Widgets.feel).
@@ -536,7 +537,9 @@ local function build(): (ScreenGui, { [string]: Card })
 		shape.Parent = glow
 	end
 
-	local tip = Widgets.label(gui, TIPS[math.random(#TIPS)], 24, C.Cream, nil, C.Edge)
+	local tip = if training
+		then Widgets.label(gui, "TRAINING MATCH: YOU AND 3 BOTS VS 4 EASY BOTS", 30, C.Gold, nil, C.Edge)
+		else Widgets.label(gui, TIPS[math.random(#TIPS)], 24, C.Cream, nil, C.Edge)
 	tip.Name = "Tip"
 	tip.Size = UDim2.new(1, -200, 0, 30)
 	tip.Position = UDim2.new(0.5, 0, 0.5, TIP_Y)
@@ -742,7 +745,7 @@ function VersusView.start(release: () -> (), waitReady: () -> ())
 
 	-- The mouse stays free for the cards, also once the hero stands under the screen, and while it waits for them.
 	HeroCamera.setEnabled(false)
-	local gui, cards = build()
+	local gui, cards = build(Workspace:GetAttribute("Training") == true)
 	-- A card turned in the lobby, or clicked since it came (Loading.show), is turned here as it is drawn.
 	if arrived then
 		for key, card in cards do
@@ -901,7 +904,7 @@ function VersusView.travel()
 	queue.OnClientEvent:Connect(function(kind: string, payload: any)
 		if kind == "Lineup" and typeof(payload) == "table" and not current then
 			Trace.mark("versus.travel.lineup")
-			local gui, cards = build()
+			local gui, cards = build(payload.training == true)
 			gui.Enabled = false
 			current = gui
 			place(cards, travelling(payload))

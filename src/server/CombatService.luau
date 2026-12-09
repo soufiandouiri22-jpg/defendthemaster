@@ -30,6 +30,7 @@ local Actors = require(script.Parent.Actors)
 local Damage = require(script.Parent.Damage)
 local EmoteService = require(script.Parent.EmoteService)
 local MatchService = require(script.Parent.MatchService)
+local MatchSetup = require(script.Parent.MatchSetup)
 local MinionService = require(script.Parent.MinionService)
 local ProgressService = require(script.Parent.ProgressService)
 local TraceService = require(script.Parent.TraceService)
@@ -209,10 +210,13 @@ local function reflect(owner: Instance, victim: Model, character: Model, amount:
 end
 
 -- `player`'s hit of `amount` (Damage: his items' effects, the target's defence, his lifesteal, wounds and thorns);
--- `basic` when it is an M1 hit.
+-- `basic` when it is an M1 hit. In a training match the trainee's enemy bots strike for Config.Bots.Training.Damage.
 local function damage(player: Instance, character: Model, enemy: Enemy, amount: number, magic: boolean, basic: boolean?)
 	local target = enemy.instance
 	amount = Damage.outgoing(player, amount, magic, target, basic)
+	if not player:IsA("Player") and MatchSetup.trainingFoe(character:GetAttribute("Team")) then
+		amount *= Config.Bots.Training.Damage
+	end
 	local raw = amount
 	if target:IsA("Model") and target:GetAttribute("Hero") then
 		amount = Damage.mitigated(target, amount, magic, player)

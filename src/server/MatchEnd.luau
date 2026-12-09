@@ -444,9 +444,10 @@ end
 
 -- A player who leaves a match from the queue before its end (or is removed for being idle, LeaverService) loses it,
 -- in Ranked as well, and has a strike (Shared.Leavers); what it changed is kept (LeaverOpen) for finish to take back
--- should he come back and his team win. A server shutting down strikes nobody.
+-- should he come back and his team win. A server shutting down strikes nobody, nor does leaving a training match
+-- (owner, 2026-12-09), which then is not counted either: his next match is a training match again.
 local function left(player: Player, data: Profile.Data)
-	if over or closing or settled[player.UserId] or not MatchSetup.queued() then
+	if over or closing or settled[player.UserId] or not MatchSetup.queued() or MatchSetup.training() then
 		return
 	end
 	-- From the loading screen on ("Waiting"), as League counts a leave from its loading screen.

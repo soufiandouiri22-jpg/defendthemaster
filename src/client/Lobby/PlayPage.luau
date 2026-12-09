@@ -3,7 +3,8 @@
 -- Roblox's own buttons) with LEAVE PARTY under it while he is in one (the pass has no card here: its tab says NEW when a reward waits, Lobby.Menu),
 -- the chat in the bottom left (Chat), the EMOTE button in the bottom middle, and in the bottom right the mode
 -- (Quick Play or Ranked, which opens as Ranks.unlocked says) over the PLAY button, which puts the party in the queue
--- (Net.Queue, server QueueService) and while it searches shows the time and cancels. Until the player has chosen his
+-- (Net.Queue, server QueueService) and while it searches shows the time and cancels; for a new player alone in Quick
+-- Play the mode reads TRAINING, his first match being one against easy bots (Profile.training). Until the player has chosen his
 -- hero it reads CHOOSE HERO and opens the welcome screen (Lobby.Welcome); while two of the party play the same hero it
 -- reads SAME HERO and cannot be pressed, the line above it saying which. A member under another's lead presses it to
 -- say he is ready (green then, and again to take it back); the leader's waits till all are. The party itself stands
@@ -189,6 +190,12 @@ local function playArea(page: Frame, api: any)
 		return data ~= nil and (data.Favourite or "") == ""
 	end
 
+	-- Whether PLAY in `chosen` makes the player's training match (Profile.training, QueueService).
+	local function training(chosen: string): boolean
+		local data = ProfileClient.get()
+		return data ~= nil and Profile.training(data, chosen, if Party.together() then 2 else 1)
+	end
+
 	-- The hero two of the party play, which keeps it out of the queue (Lineup.clash).
 	local function clash(): string?
 		local heroes = {}
@@ -210,7 +217,8 @@ local function playArea(page: Frame, api: any)
 			or state.state == "Found"
 			or state.state == "Teleporting"
 		local leader = Party.isLeader()
-		modeText.Text = MODE_NAMES[if searching and state.mode then state.mode else mode]
+		local shown = if searching and state.mode then state.mode else mode
+		modeText.Text = if training(shown) then "TRAINING" else MODE_NAMES[shown]
 		for _, arrow in arrows do
 			arrow.Visible = not searching and leader and state.state ~= "Reconnect"
 		end
@@ -312,7 +320,9 @@ local function playArea(page: Frame, api: any)
 	Widgets.every(status, 0.25, function()
 		if state.state == "Searching" then
 			local waited = Workspace:GetServerTimeNow() - (state.since or 0)
-			status.Text = "SEARCHING  " .. UiStyle.clock(waited)
+			status.Text = if training(state.mode or mode)
+				then "SETTING UP YOUR TRAINING MATCH..."
+				else "SEARCHING  " .. UiStyle.clock(waited)
 		elseif state.state == "Delayed" then
 			local left = math.max(0, (state.untilAt or 0) - Workspace:GetServerTimeNow())
 			status.Text = "LEFT MATCHES: SEARCH STARTS IN " .. UiStyle.clock(left)
@@ -324,6 +334,7 @@ local function playArea(page: Frame, api: any)
 			local hero = clash()
 			status.Text = if hero
 				then string.upper(hero) .. " TWICE: PICK DIFFERENT HEROES"
+				elseif training(mode) then "FIRST MATCH: YOU AND 3 BOTS VS 4 EASY BOTS"
 				elseif not Party.isLeader() and Party.ready() then "WAITING FOR THE LEADER"
 				elseif not Party.isLeader() then "PRESS READY WHEN YOU ARE"
 				elseif not Party.allReady() then "WAITING TILL EVERYONE IS READY"

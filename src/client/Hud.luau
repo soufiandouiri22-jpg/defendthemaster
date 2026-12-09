@@ -1,6 +1,6 @@
 -- The HUD of design 05 round the ability bar (AbilityBar): at the top each team's Master's health under its crown,
 -- the player's own team left in blue and the enemy right in red (Side), jolting at every blow he takes, and between them the score (enemy heroes killed) over the match's clock (MatchService),
--- at the bottom left the hero's portrait with his level (a chime as it rises), his kills / deaths / assists
+-- in a training match (MatchSetup) TRAINING VS BOTS under it; at the bottom left the hero's portrait with his level (a chime as it rises), his kills / deaths / assists
 -- (ProgressService), health and XP (Shared.Leveling), with the boost over it: which comes next and when, and what it
 -- does and how long it lasts, and the beast's key who has it; at the bottom right the round minimap with every hero,
 -- minion, throne, the boost and the beast's key waiting to be taken on it, over the coin counter.
@@ -320,6 +320,14 @@ local function buildTop(gui: Frame): () -> ()
 	clock.Size = UDim2.fromOffset(160, TAB_HEIGHT)
 	clock.Position = UDim2.new(0.5, 0, 0, BOARD_PAD + BOARD_HEIGHT + TAB_HEIGHT / 2 - 3)
 	clock.ZIndex = 3
+	-- A training match (MatchSetup) says so under the clock.
+	if Workspace:GetAttribute("Training") == true then
+		local tag = UiStyle.text(board, "TRAINING VS BOTS", 30, C.Gold, Color3.fromRGB(30, 16, 6))
+		tag.AnchorPoint = Vector2.new(0.5, 0)
+		tag.Size = UDim2.fromOffset(360, 34)
+		tag.Position = UDim2.new(0.5, 0, 1, 4)
+		tag.ZIndex = 3
+	end
 
 	return function()
 		local own = ownTeam()

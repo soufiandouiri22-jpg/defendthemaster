@@ -4,6 +4,7 @@
 
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
 
 local Prompts = require(script.Parent.Prompts)
 local Shop = require(script.Parent.Parent.Shop)
@@ -13,9 +14,11 @@ local UiStyle = require(script.Parent.Parent.UiStyle)
 local Objective = {}
 
 local C = UiStyle.Colors
--- Its top in the middle, in the HUD's 1080-high pixels: well clear of the score board's clock (owner, 2026-11-11);
--- under the buy phase's banner while that shows, and under the respawn count while the hero is dead (RespawnTimer).
-local TOP, BANNER_TOP, DEAD_TOP = 190, 300, 450
+-- Its top in the middle, in the HUD's 1080-high pixels: well clear of the score board's clock (owner, 2026-11-11) and
+-- in a training match of the TRAINING VS BOTS under it (Hud); under the buy phase's banner while that shows, and under
+-- the respawn count while the hero is dead (RespawnTimer).
+local TOP = if Workspace:GetAttribute("Training") == true then 222 else 190
+local BANNER_TOP, DEAD_TOP = 300, 450
 -- How fast it moves to another of those heights (a share of the way per second).
 local GLIDE = 8
 local WIDTH = 900
