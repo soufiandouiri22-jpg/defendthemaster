@@ -4456,7 +4456,8 @@ Config.Season = {
 -- see the welcome screen (Lobby.Welcome): none since 2026-11-27 (owner); others see it as a new player. The
 -- accounts of `AlwaysNew` are new to the game again every time they come into the lobby from outside the game
 -- (ProfileService): their next matches are their first, with its tips and bonus (Config.FirstMatch), to try them in
--- the real game; their totals and rank stay (owner, 2026-11-11; NoPanicEU's since 2026-11-27). The
+-- the real game; their totals and rank stay (owner, 2026-11-11): none since 2026-12-14 (NoPanicEU's from 2026-11-27,
+-- owner). The
 -- accounts of `AllHeroes` own every hero, a new
 -- one as soon as it is in the game (ProfileService); those of
 -- `AllEmotes` every emote, to try them all (owner, 2026-11-27).
@@ -4466,8 +4467,7 @@ Config.Account = {
 	PerLevel = 50,
 	Plateau = 30,
 	AlwaysWelcome = {},
-	-- NoPanicEU.
-	AlwaysNew = { 11931432876 },
+	AlwaysNew = {},
 	-- mast3r (DraivoGames) and NoPanicEU (owner, 2026-12-03).
 	AllHeroes = { 11859499496, 11931432876 },
 	-- Accounts that lose their bought and earned heroes whenever they come in, to see the heroes as a new player does:
@@ -4478,7 +4478,8 @@ Config.Account = {
 }
 
 -- The film mode for the trailer (client Film, server FilmService; owner, 2026-12-10): only the accounts of `Owners`
--- (mast3r and NoPanicEU) have it, in the real game. `Toggle` turns it on and off (it stays on through teleports),
+-- have it, in the real game; none since the trailer was done (owner, 2026-12-14: mast3r 11859499496 and NoPanicEU
+-- 11931432876 had it), as its levels, ranks, swaps and sieges would be unfair in a match with players. `Toggle` turns it on and off (it stays on through teleports),
 -- `Next` plays the next shot (after the last the first), `Again` the last one once more and `All` every next one in
 -- turn, `Gap` seconds apart (for Tools/film.py, which records them and cuts them apart). In a match the heroes stay
 -- on their pads after the cards while it is on, for at most `HoldMost` seconds, until its fly-over over the arena lets
@@ -4495,7 +4496,7 @@ Config.Account = {
 -- where he stands, with the share of health he had (FilmService, HeroService.swap), on or off, to film every hero in
 -- a match or two.
 Config.Film = {
-	Owners = { 11859499496, 11931432876 },
+	Owners = {},
 	Toggle = Enum.KeyCode.P,
 	Next = Enum.KeyCode.N,
 	Again = Enum.KeyCode.J,
