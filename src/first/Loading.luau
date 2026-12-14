@@ -96,6 +96,8 @@ local gauntlet: ImageLabel? = nil
 local covering = false
 -- While set (Loading.native), Roblox's own mouse with this picture stands in for the gauntlet.
 local native: string? = nil
+-- Whether the mouse is hidden altogether (Loading.hidePointer).
+local pointerHidden = false
 -- The match's cards (VersusView), which the lobby sends along on the teleport to a match in place of the black screen:
 -- the screen that came with the teleport when it has this name, kept until VersusView takes over.
 local CARDS = "Versus"
@@ -501,14 +503,19 @@ function Loading.pointer(image: string?)
 		local free = UserInputService.MouseEnabled and UserInputService.MouseBehavior ~= Enum.MouseBehavior.LockCenter
 		local at = UserInputService:GetMouseLocation()
 		picture.Position = UDim2.fromOffset(at.X, at.Y)
-		local visible = free and not covering and native == nil
+		local visible = free and not covering and not pointerHidden and native == nil
 		if visible ~= picture.Visible then
 			Trace.mark("pointer", { visible = visible, free = free, covering = covering })
 		end
 		picture.Visible = visible
 		UserInputService.MouseIcon = native or ""
-		UserInputService.MouseIconEnabled = free and not covering and native ~= nil
+		UserInputService.MouseIconEnabled = free and not covering and not pointerHidden and native ~= nil
 	end)
+end
+
+-- Hides the mouse altogether, the gauntlet and Roblox's own, while `on` (the film mode, client Film).
+function Loading.hidePointer(on: boolean)
+	pointerHidden = on
 end
 
 -- Roblox's own mouse with `image` (its fingertip in its middle, as Roblox's mouse clicks there) in place of the

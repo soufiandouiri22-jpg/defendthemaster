@@ -85,6 +85,9 @@ type Leap = {
 	down: Vector3?,
 	-- Whether a leap or dash has taken off, from where he was then (`from`).
 	off: boolean?,
+	-- Another thrown by an enemy's blow (Net.HeroThrown), in an arc that high: a player's along a jump pad's, as his
+	-- own screen flies it (flightAt), a bot's as BotService carries it.
+	thrown: { height: number, player: boolean }?,
 }
 
 -- A jump pad's throw (HeroControls.launch): from where to where his root goes, how high over the higher of the two,
@@ -1226,29 +1229,30 @@ local function endFlight()
 	end
 end
 
--- The flight's root at share `s` of it, and how fast it moves there: straight on over the ground, and up to its
--- peak halfway and down from it, slowing into the peak and speeding out of it as a thrown body does.
-local function flightAt(f: Flight, s: number): (Vector3, Vector3)
-	local peak = math.max(f.from.Y, f.to.Y) + f.height
-	local flat = f.from:Lerp(f.to, s)
+-- A flight's root at share `s` of it, and how fast it moves there: straight on over the ground, and up to its
+-- peak `height` over the higher end halfway and down from it, slowing into the peak and speeding out of it as a
+-- thrown body does.
+local function flightAt(from: Vector3, to: Vector3, height: number, length: number, s: number): (Vector3, Vector3)
+	local peak = math.max(from.Y, to.Y) + height
+	local flat = from:Lerp(to, s)
 	local y, rate
 	if s < 0.5 then
 		local u = 1 - 2 * s
-		y = f.from.Y + (peak - f.from.Y) * (1 - u * u)
-		rate = (peak - f.from.Y) * 4 * u
+		y = from.Y + (peak - from.Y) * (1 - u * u)
+		rate = (peak - from.Y) * 4 * u
 	else
 		local u = 2 * s - 1
-		y = f.to.Y + (peak - f.to.Y) * (1 - u * u)
-		rate = -(peak - f.to.Y) * 4 * u
+		y = to.Y + (peak - to.Y) * (1 - u * u)
+		rate = -(peak - to.Y) * 4 * u
 	end
-	local across = (f.to - f.from) * Vector3.new(1, 0, 1)
-	return Vector3.new(flat.X, y, flat.Z), (across + Vector3.new(0, rate, 0)) / f.length
+	local across = (to - from) * Vector3.new(1, 0, 1)
+	return Vector3.new(flat.X, y, flat.Z), (across + Vector3.new(0, rate, 0)) / length
 end
 
 local function updateFlight(root: BasePart)
 	local f = flight :: Flight
 	local s = math.min(1, (os.clock() - f.started) / f.length)
-	local position, velocity = flightAt(f, s)
+	local position, velocity = flightAt(f.from, f.to, f.height, f.length, s)
 	-- Only where he is: his attacks turn him to their aim, and he turns with his keys as he would in any jump.
 	root.CFrame = CFrame.new(position) * root.CFrame.Rotation
 	root.AssemblyLinearVelocity = if s >= 1 then Vector3.zero else velocity
@@ -1353,6 +1357,142 @@ local function updateLeap()
 	end
 end
 
+-- Another's leaps, dashes and hangs in the air, and his flights when a blow throws him, carried on this screen every
+-- frame along the way the server or his own screen carries him (BotService's carry, updateLeap, updateFlight): where
+-- he is comes from them only in steps, as they set it rather than move him, so he juddered through his leaps a step
+-- every other frame (owner, 2026-12-11), and through his throws (owner, 2026-12-12). Let go when he dies or an
+-- enemy's charge holds him, where they cut it short too. Set here, his turning no longer blends between what reaches
+-- this screen either but jumps to each (owner, 2026-12-12: Mavorak turned in jerks in his hang), so it is shown
+-- (`shown`) easing towards the last that came (`aim`), GLIDE_TURN of the way a second.
+type Glide = { leap: Leap, root: BasePart, humanoid: Humanoid, shown: CFrame?, aim: CFrame? }
+local glides: { [Model]: Glide } = {}
+local GLIDE_TURN = 12
+
+local function glideLater(character: Model, leapOf: Leap)
+	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if root and humanoid then
+		local was = glides[character]
+		glides[character] = {
+			leap = leapOf,
+			root = root,
+			humanoid = humanoid,
+			shown = was and was.shown,
+			aim = was and was.aim,
+		}
+	end
+end
+
+-- An Ascend's or a Rain's hang in the air where he cast it.
+local function hangLater(character: Model, kit: any)
+	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if root then
+		glideLater(character, {
+			started = os.clock(),
+			from = root.Position,
+			to = root.Position,
+			takeoff = 0,
+			land = kit.Land,
+			sharp = false,
+			lift = kit,
+		})
+	end
+end
+
+local function updateGlides(dt: number)
+	local now = os.clock()
+	for character, g in glides do
+		local l, root = g.leap, g.root
+		local t = now - l.started
+		if not root.Parent or g.humanoid.Health <= 0 or HeroKit.heldAt(character, root.Position.Y) then
+			glides[character] = nil
+			continue
+		end
+		local position: Vector3? = nil
+		if l.lift then
+			-- Cast in the air, he falls straight from his hang, as updateLeap has it.
+			if t >= l.lift.Fall and l.aloft == nil then
+				groundRay.FilterDescendantsInstances = HeroKit.leapIgnore()
+				local height = heightOf(root, g.humanoid)
+				l.aloft = not Workspace:Raycast(l.to, Vector3.new(0, -(height + 2), 0), groundRay)
+			end
+			if l.aloft then
+				glides[character] = nil
+				continue
+			end
+			-- Down where he lands on the frame he does, as on the server, not left hanging a frame above it.
+			local landed = t >= l.lift.Land
+			local at = if landed then l.lift.Land else t
+			local along = math.clamp((at - l.takeoff) / math.max(l.land - l.takeoff, 1e-3), 0, 1)
+			position = l.from:Lerp(l.to, HeroKit.leapAlong(l.lift, along)) + Vector3.new(0, HeroKit.lift(l.lift, at), 0)
+			if landed then
+				glides[character] = nil
+			end
+		elseif t < l.takeoff then
+			if l.down then
+				local fall = math.clamp(t / l.takeoff, 0, 1)
+				position = l.down:Lerp(l.from, fall * fall * (3 - 2 * fall))
+			end
+		else
+			local share = math.clamp((t - l.takeoff) / (l.land - l.takeoff), 0, 1)
+			local thrown = l.thrown
+			if thrown and thrown.player then
+				position = flightAt(l.from, l.to, thrown.height, l.land, share)
+			else
+				local alpha = if l.sharp then 1 - (1 - share) ^ 2 else share * share * (3 - 2 * share)
+				position = l.from:Lerp(l.to, alpha)
+				if thrown then
+					position += Vector3.new(0, thrown.height * 4 * share * (1 - share), 0)
+				end
+			end
+			if share >= 1 then
+				glides[character] = nil
+			end
+		end
+		if position then
+			local turned = root.CFrame.Rotation
+			if not g.shown or not turned:FuzzyEq(g.shown :: CFrame, 1e-4) then
+				g.aim = turned
+			end
+			local shown = if g.shown
+				then (g.shown :: CFrame):Lerp(g.aim or turned, 1 - math.exp(-dt * GLIDE_TURN))
+				else turned
+			g.shown = shown
+			root.CFrame = CFrame.new(position) * shown
+		end
+	end
+	-- Another held against an enemy's charge goes along at its front every frame, as the server and his own screen
+	-- carry him (BotService, updateHeld), with the enemy as this screen glides him.
+	local own = player.Character
+	for _, model in CollectionService:GetTagged("Combatant") do
+		if model == own or not model:FindFirstChild("Held") then
+			continue
+		end
+		local root = model:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local at = root and HeroKit.heldAt(model, root.Position.Y)
+		if root and at then
+			root.CFrame = CFrame.new(at) * root.CFrame.Rotation
+		end
+	end
+end
+
+-- Another thrown by an enemy's blow (Net.HeroThrown), from where this screen shows him to `to` in `length` seconds.
+local function thrownLater(character: Model, to: Vector3, height: number, length: number, isPlayer: boolean)
+	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if character == player.Character or not root then
+		return
+	end
+	glideLater(character, {
+		started = os.clock(),
+		from = root.Position,
+		to = to,
+		takeoff = 0,
+		land = math.max(length, 1e-3),
+		sharp = true,
+		thrown = { height = height, player = isPlayer },
+	})
+end
+
 local function undo(key: string)
 	local character, _, humanoid = hero()
 	if sniping then
@@ -1416,6 +1556,15 @@ local function onMotion(character: Model, key: string, step: number, landing: Ve
 				from = HeroKit.grounded(from, heightOf(root, humanoid), HeroKit.leapIgnore())
 			end
 			dashMotion(character, from, landing, kit)
+			glideLater(character, {
+				started = os.clock(),
+				from = from,
+				to = landing,
+				takeoff = kit.Start,
+				land = kit.Move,
+				sharp = true,
+				down = if from ~= root.Position then root.Position else nil,
+			})
 		end
 		return
 	elseif kit.Kind == "Vanish" or kit.Kind == "Fury" then
@@ -1433,6 +1582,7 @@ local function onMotion(character: Model, key: string, step: number, landing: Ve
 	elseif kit.Kind == "Rain" then
 		HeroAnimator.play(character, kit.Motion, 1, nil, "Grounded")
 		thenLater(character, kit)
+		hangLater(character, kit)
 		if landing then
 			rainLater(character, landing, kit)
 		end
@@ -1441,9 +1591,22 @@ local function onMotion(character: Model, key: string, step: number, landing: Ve
 		HeroAnimator.play(character, kit.Motion, if kit.Kind == "Throw" then kit.Speed or 1 else 1, nil, kit.InPlace)
 		if kit.Kind == "Ascend" then
 			thenLater(character, kit)
+			hangLater(character, kit)
 		end
 	end
 	if kit.Kind == "Leap" and landing then
+		local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root then
+			glideLater(character, {
+				started = os.clock(),
+				from = root.Position,
+				to = landing,
+				takeoff = kit.Takeoff,
+				land = kit.Land,
+				sharp = false,
+				lift = if kit.Rise then kit else nil,
+			})
+		end
 		landLater(character, landing, kit)
 		if kit.Wings then
 			soarLater(character, kit, landing)
@@ -2585,7 +2748,8 @@ function HeroControls.start()
 	(net:WaitForChild("HeroRefused") :: RemoteEvent).OnClientEvent:Connect(undo);
 	(net:WaitForChild("HeroProjectile") :: RemoteEvent).OnClientEvent:Connect(onProjectile);
 	(net:WaitForChild("HeroProjectileEnd") :: RemoteEvent).OnClientEvent:Connect(onProjectileEnd);
-	(net:WaitForChild("HeroKnock") :: RemoteEvent).OnClientEvent:Connect(knocked)
+	(net:WaitForChild("HeroKnock") :: RemoteEvent).OnClientEvent:Connect(knocked);
+	(net:WaitForChild("HeroThrown") :: RemoteEvent).OnClientEvent:Connect(thrownLater)
 	-- His sniper bullet struck `target`: whether its line, from `from` to `to`, went through the head as this screen
 	-- draws him, which only the clients know (CombatService's headChecks).
 	local headCheck = net:WaitForChild("HeroHeadCheck") :: RemoteEvent
@@ -2644,6 +2808,8 @@ function HeroControls.start()
 
 	local cross = crosshair()
 	RunService.PreSimulation:Connect(updateLeap)
+	-- Last before the frame is drawn, after whatever moved them since.
+	RunService:BindToRenderStep("HeroGlides", Enum.RenderPriority.Last.Value, updateGlides)
 	RunService.RenderStepped:Connect(function()
 		local now = os.clock()
 		-- A scope he no longer looks through: he died, or no word came that it fired.

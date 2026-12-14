@@ -218,12 +218,49 @@ function DraftService.assign(slots: { MatchSetup.Slot })
 	broadcast()
 end
 
+-- Whether a player plays `pick`'s place: one there, and not left out by the film mode (the player attribute
+-- "FilmBench", server FilmService), whose place a bot plays.
+local function played(pick: Pick): boolean
+	local player = pick.player
+	return player ~= nil and player.Parent ~= nil and player:GetAttribute("FilmBench") ~= true
+end
+
+-- Whether the bots' heroes may still be picked again (DraftService.recast).
+function DraftService.recastable(): boolean
+	return not botsOut and phase == "Done"
+end
+
+-- Picks the bots' heroes again (after DraftService.assign, before DraftService.botHeroes), for the film mode's cast
+-- (server FilmService, Shared.Lineup.botOrder); a place the film mode left its player out of goes to a bot too, his
+-- own pick (his "Hero", his profile) untouched.
+function DraftService.recast()
+	if not DraftService.recastable() then
+		return
+	end
+	local bots = {}
+	for _, pick in picks do
+		if not played(pick) then
+			pick.locked = false
+			table.insert(bots, pick)
+		end
+	end
+	for _, pick in bots do
+		local hero = botHero(pick)
+		if pick.player and pick.player.Parent then
+			pick.hero, pick.hover, pick.locked = hero, hero, true
+		else
+			lock(pick, hero)
+		end
+	end
+	broadcast()
+end
+
 -- Per team the heroes picked for the places no player plays, in their order.
 function DraftService.botHeroes(): { [string]: { string } }
 	botsOut = true
 	local heroes = {}
 	for _, pick in picks do
-		if pick.hero and not (pick.player and pick.player.Parent) then
+		if pick.hero and not played(pick) then
 			heroes[pick.team] = heroes[pick.team] or {}
 			table.insert(heroes[pick.team], pick.hero)
 		end

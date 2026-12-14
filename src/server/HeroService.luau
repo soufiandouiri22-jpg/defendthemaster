@@ -119,6 +119,9 @@ local released = false
 local holding = false
 local held: { BasePart } = {}
 local spawnAll: () -> () = function() end
+local respawn: (player: Player) -> () = function() end
+-- The bodies a swap took away (HeroService.swap): they go without dying.
+local swapped: { [Model]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 -- The players and bots whose hero has been in the arena before.
 local appeared: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
@@ -159,7 +162,8 @@ function HeroService.start(layout: Layout)
 	spawned = event
 
 	local function spawn(player: Player)
-		if not player.Parent or not released then
+		-- The film mode's owner left out of the match has no hero, a bot plays his place (server FilmService).
+		if not player.Parent or not released or player:GetAttribute("FilmBench") then
 			return
 		end
 		-- One who comes into a running match from the queue gets his hero from the bot that played it (BotService),
@@ -205,6 +209,9 @@ function HeroService.start(layout: Layout)
 		if humanoid then
 			HeroService.enlist(character)
 			humanoid.Died:Connect(function()
+				if swapped[character] then
+					return
+				end
 				HeroService.discharge(character)
 				task.wait(ProgressService.heroDied(character, player, character:GetPivot().Position))
 				if player.Character == character then
@@ -215,6 +222,7 @@ function HeroService.start(layout: Layout)
 	end
 
 	Players.PlayerAdded:Connect(spawn)
+	respawn = spawn
 	spawnAll = function()
 		for _, player in Players:GetPlayers() do
 			-- A body that is not his hero (his avatar) is replaced as well.
@@ -243,6 +251,27 @@ function HeroService.go()
 		end
 	end
 	held = {}
+end
+
+-- Makes `player`'s living hero `hero` where he stands, with the share of health he had (the film mode's swap,
+-- FilmService); his level and items are his own, so they stay.
+function HeroService.swap(player: Player, hero: string)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if
+		not character
+		or not humanoid
+		or humanoid.Health <= 0
+		or not character:GetAttribute("Hero")
+		or not Config.Heroes[hero]
+	then
+		return
+	end
+	swapped[character] = true
+	HeroService.discharge(character)
+	HeroService.arrive(player, character:GetPivot(), humanoid.Health / humanoid.MaxHealth)
+	player:SetAttribute("Hero", hero)
+	task.spawn(respawn, player)
 end
 
 -- How many heroes stand in the arena.

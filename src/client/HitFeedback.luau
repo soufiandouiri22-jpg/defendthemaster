@@ -194,6 +194,7 @@ local function number(at: Vector3, text: string, tier: Tier)
 	anchor.Position = at
 
 	local gui = Instance.new("BillboardGui")
+	gui.Name = "HitNumber"
 	gui.Size = UDim2.fromOffset(220, 90)
 	gui.AlwaysOnTop = true
 	gui.LightInfluence = 0

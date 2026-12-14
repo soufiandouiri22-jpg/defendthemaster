@@ -50,8 +50,12 @@ end
 
 -- The cooldown of the hero's `key` ability, with his items' Haste and the Star Hourglass while his team carries it
 -- (Boosts). In Studio the Workspace attribute "TestNoCooldown" (keys with commas between, as "R" or "M2,E,R") takes
--- the cooldown off those keys, to try them over and over.
+-- the cooldown off those keys, to try them over and over. The player attribute "FilmNoCooldown" takes it off every
+-- key of his (the film mode's, FilmService).
 function Leveling.cooldown(player: Player, key: string, base: number): number
+	if player:GetAttribute("FilmNoCooldown") then
+		return 0
+	end
 	local free = if RunService:IsStudio() then Workspace:GetAttribute("TestNoCooldown") else nil
 	if typeof(free) == "string" and table.find(string.split(free:gsub("%s", ""), ","), key) then
 		return 0

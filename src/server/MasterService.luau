@@ -20,6 +20,7 @@ local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local HeroKit = require(ReplicatedStorage.Shared.HeroKit)
+local Motion = require(ReplicatedStorage.Shared.Motion)
 local Damage = require(script.Parent.Damage)
 local MatchService = require(script.Parent.MatchService)
 local MinionService = require(script.Parent.MinionService)
@@ -84,6 +85,7 @@ type Master = {
 	pathStep: number,
 	pathGoal: Vector3?,
 	pathAt: number,
+	seatedUntil: number,
 }
 
 local masters: { Master } = {}
@@ -396,7 +398,7 @@ local function update(m: Master, dt: number, now: number)
 		end
 	end
 	if m.state == "Seated" then
-		if #near > 0 then
+		if #near > 0 and now >= m.seatedUntil then
 			rise(m)
 		end
 		return
@@ -650,16 +652,19 @@ local function create(team: string, layout: Layout): Master
 		pathStep = 1,
 		pathGoal = nil,
 		pathAt = 0,
+		seatedUntil = 0,
 	}
 	root.Anchored = true
 	model:PivotTo(m.throne)
 	setState(m, "Seated")
 	model.Parent = Workspace:FindFirstChild("Masters")
 	CollectionService:AddTag(model, "Combatant")
-	-- He falls with his pack's clip (MasterView), where he stands.
+	-- He falls with his pack's clip (MasterView), where he stands, his body's joints on again (Motion.holdJoints): let
+	-- go of by the Humanoid, he sank to his knees and lay down only seconds later (2026-12-11).
 	humanoid.Died:Connect(function()
 		setState(m, "Dead")
 		root.Anchored = true
+		Motion.holdJoints(model)
 	end)
 	return m
 end
@@ -717,6 +722,19 @@ export type Layout = {
 	masterSpawn: { [string]: CFrame },
 	daisFront: { [string]: Vector3 },
 }
+
+-- Sets `team`'s Master on his throne at once and keeps him seated for `seconds`, foes near or not (the film mode,
+-- FilmService).
+function MasterService.seat(team: string, seconds: number)
+	for _, m in masters do
+		if m.team == team and m.humanoid.Health > 0 then
+			m.seatedUntil = os.clock() + seconds
+			if m.state ~= "Seated" then
+				sit(m)
+			end
+		end
+	end
+end
 
 -- Seats a Master on each of `teams`' thrones, every team's unless given.
 function MasterService.start(layout: Layout, teams: { string }?)

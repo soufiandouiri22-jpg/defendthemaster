@@ -643,6 +643,35 @@ function Widgets.confirm(gui: Instance, title: string, text: string, yes: string
 	end)
 end
 
+-- A notice over the whole screen of `gui` that stays until its OK is clicked (a leaver's penalty, as League of Legends
+-- shows it): `title` and `text`.
+function Widgets.alert(gui: Instance, title: string, text: string)
+	local holder = Widgets.popup(gui, "Alert")
+	Widgets.veil(holder, 0.4)
+	local outer, _, body =
+		Widgets.panel(holder, UDim2.fromOffset(620, 300), UDim2.fromScale(0.5, 0.5), Vector2.new(0.5, 0.5), title, 34)
+	local scale = Instance.new("UIScale")
+	scale.Scale = 0.85
+	scale.Parent = outer
+	tween(scale, 0.18, { Scale = 1 })
+	local message = Widgets.label(body, text, 30, C.Ink)
+	message.Size = UDim2.new(1, -60, 0, 110)
+	message.Position = UDim2.fromOffset(30, 6)
+	message.TextWrapped = true
+	local ok = Widgets.button(
+		body,
+		"OK",
+		"Gold",
+		UDim2.fromOffset(240, 76),
+		UDim2.new(0.5, 0, 1, -24),
+		Vector2.new(0.5, 1),
+		32
+	)
+	ok.Activated:Connect(function()
+		holder:Destroy()
+	end)
+end
+
 -- A small gold padlock (Assets.MenuLock) on what is locked.
 function Widgets.lock(parent: Instance, size: number, position: UDim2, anchor: Vector2?): ImageLabel
 	local image = Instance.new("ImageLabel")

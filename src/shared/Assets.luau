@@ -112,6 +112,8 @@ return {
 	-- The spawn pads' rune circle and the ring that sweeps out at a respawn (Tools/pad_textures.py), white to be tinted.
 	PadRunes = "rbxassetid://96305253371811",
 	PadRing = "rbxassetid://88093541402245",
+	-- The sandstone blocks over the throne rooms' backwall, a seamless tile (ColosseumBuilder, Tools/backwall_texture.py).
+	BackwallFace = "rbxassetid://95761923058929",
 	-- The match music, a seamless loop (Art/Music/determined_pursuit_loop.wav, uploaded by Tools/upload_audio.py).
 	Music = "rbxassetid://97712677913218",
 	-- The lobby's music until a match starts, "Ancient God" by Gary Boudreaux (CC BY 4.0, Docs/Third_Party.md), a loop

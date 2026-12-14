@@ -142,6 +142,12 @@ local function tell(leader: number)
 	end
 end
 
+-- Tells `player` what his last leave did to him (Profile.Data.LeaverTell), in a box he closes himself.
+local function penalty(player: Player, told: Leavers.Tell | string)
+	local shown = if type(told) == "string" then { Title = "PENALTY", Text = told } else told
+	event:FireClient(player, "Penalty", shown, true)
+end
+
 -- Settles the leave of a match `player` left (Profile.Data.LeaverOpen, MatchEnd) once that match is over: its verdict
 -- (MatchSetup.finished) "Played", his strike, loss and rank stand; with none it never finished, and all of it is taken
 -- back, as League of Legends gives no penalty for a game that never ended or that everyone left. Not where the
@@ -158,7 +164,7 @@ local function settle(player: Player)
 		return
 	end
 	local void = verdict == nil
-	local told: string? = nil
+	local told: (Leavers.Tell | string)? = nil
 	local done = ProfileService.update(player, function(d)
 		local o = d.LeaverOpen
 		if not o or o.Match ~= open.Match then
@@ -176,7 +182,7 @@ local function settle(player: Player)
 		return true
 	end)
 	if told then
-		event:FireClient(player, "Notice", told, true)
+		penalty(player, told)
 	end
 	if done and void then
 		local after = ProfileService.get(player)
@@ -184,7 +190,10 @@ local function settle(player: Player)
 			Ladder.submit(player, after.Rank)
 		end
 		TraceService.mark("leaver.void", nil, player)
-		event:FireClient(player, "Notice", "Your last match never finished: leaving it does not count.", false)
+		event:FireClient(player, "Penalty", {
+			Title = "MATCH NOT FINISHED",
+			Text = "Your last match did not finish. Leaving it does not count.",
+		}, false)
 	end
 end
 
@@ -349,8 +358,8 @@ function QueueService.join(player: Player, mode: any)
 		end
 		local who = if member == player then "You" else member.DisplayName
 		if Places.isLobby() and inMatch(member, true) then
-			local has = if member == player then "have" else "has"
-			event:FireClient(player, "Notice", who .. " " .. has .. " a match still running: reconnect first.", true)
+			local whose = if member == player then "Your" else member.DisplayName .. "'s"
+			event:FireClient(player, "Notice", whose .. " match is still running. Reconnect first.", true)
 			return
 		end
 		local lockUntil, wait = Leavers.penalty(data.Leaver, now)
@@ -768,7 +777,7 @@ function QueueService.start(given: Parties)
 						ProfileService.update(player, function(d)
 							d.LeaverTell = nil
 						end)
-						event:FireClient(player, "Notice", told, true)
+						penalty(player, told)
 					end
 				end)
 			end

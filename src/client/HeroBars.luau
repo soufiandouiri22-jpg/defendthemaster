@@ -1,7 +1,8 @@
 -- The bar over every other hero's head (design 05): his health in his team's colour on this screen (Side: allies blue,
 -- enemies red), the only thing that tells the teams apart, with his level in the round knob at its left end. A hero's bar goes when he dies (the "Combatant" tag
 -- goes with his life). A boost's carrier (his "Boost" attribute, BoostService) has his bar raised over the boost
--- that turns over his head (BoostView), and the beast's key's ("SerpentKey", KeyView) over the key.
+-- that turns over his head (BoostView), and the beast's key's ("SerpentKey", KeyView) over the key. While the film mode
+-- films his own play his own hero has one too (HeroBars.own).
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -28,6 +29,12 @@ local NEAR, SCOPED = 75, 1000
 
 local bars: { [Model]: BillboardGui } = {}
 local reach = NEAR
+-- Whether his own hero shows a bar too (HeroBars.own).
+local mine = false
+
+local function others(model: Instance): boolean
+	return model ~= Players.LocalPlayer.Character or mine
+end
 
 local function levelOf(model: Model): number
 	local owner = Players:GetPlayerFromCharacter(model)
@@ -43,7 +50,7 @@ local function build(model: Model)
 		or not humanoid
 		or not root
 		or not CollectionService:HasTag(model, "Combatant")
-		or model == Players.LocalPlayer.Character
+		or not others(model)
 	then
 		return
 	end
@@ -110,7 +117,7 @@ local function build(model: Model)
 end
 
 local function add(instance: Instance)
-	if instance:IsA("Model") and instance:GetAttribute("Hero") and instance ~= Players.LocalPlayer.Character then
+	if instance:IsA("Model") and instance:GetAttribute("Hero") and others(instance) then
 		task.spawn(build, instance)
 	end
 end
@@ -128,6 +135,19 @@ function HeroBars.scoped(on: boolean)
 	reach = if on then SCOPED else NEAR
 	for _, gui in bars do
 		gui.MaxDistance = reach
+	end
+end
+
+-- Whether his own hero shows a bar over his head as well, as the others' (the film mode filming his play, Film).
+function HeroBars.own(on: boolean)
+	mine = on
+	local character = Players.LocalPlayer.Character
+	if not character then
+		return
+	elseif on then
+		add(character)
+	else
+		remove(character)
 	end
 end
 

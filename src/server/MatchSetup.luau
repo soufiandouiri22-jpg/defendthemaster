@@ -35,6 +35,8 @@ export type Record = {
 	code: string?,
 	-- A new player's first match, he and bots only, the bots playing easy (Config.Bots.Training).
 	training: boolean?,
+	-- The server that runs it (its JobId), once one does.
+	host: string?,
 }
 
 export type Slot = {
@@ -172,14 +174,33 @@ function MatchSetup.start()
 			took = math.floor((os.clock() - reading) * 100) / 100,
 		})
 	end
+	local found = record
+	if found and found.host and found.host ~= game.JobId then
+		-- Another server ran this match and went down (its last player left it): coming back to its code started it
+		-- anew from its record (2026-12-11), so whoever comes is sent to the lobby instead, where it is over.
+		TraceService.mark("match.stale", { host = found.host })
+		local map = MemoryStoreService:GetHashMap("Matches")
+		pcall(map.RemoveAsync, map, game.PrivateServerId)
+		record = nil
+	elseif found then
+		found.host = game.JobId
+	end
 	if record then
 		-- The record lives only as long as this server keeps it alive, so a server that went down offers nobody to
-		-- come back to it (QueueService's Reconnect).
+		-- come back to it (QueueService's Reconnect); one shutting down takes it away at once, as nobody can come
+		-- back to it then.
 		task.spawn(function()
 			local map = MemoryStoreService:GetHashMap("Matches")
 			while record and not over do
 				pcall(map.SetAsync, map, game.PrivateServerId, record, RECORD_LIFE)
 				task.wait(RECORD_RENEW)
+			end
+		end)
+		game:BindToClose(function()
+			if not over then
+				over = true
+				local map = MemoryStoreService:GetHashMap("Matches")
+				pcall(map.RemoveAsync, map, game.PrivateServerId)
 			end
 		end)
 		mode = record.mode

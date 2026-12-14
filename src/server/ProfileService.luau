@@ -189,6 +189,17 @@ local function keepHeroes(data: Profile.Data)
 	end
 end
 
+-- A profile older than ShadowsBack may have saved its settings while the shadows were off by touch at first (2026-12-09,
+-- for two hours): they come on again there once (owner, 2026-12-11: on by default on every device).
+local function shadowsBack(data: Profile.Data)
+	if data.ShadowsBack == nil then
+		if data.Settings then
+			data.Settings.TouchShadows = true
+		end
+		data.ShadowsBack = true
+	end
+end
+
 -- The accounts of Config.Account.AllHeroes own every hero, new ones too, whenever they come in.
 local function allHeroes(player: Player, data: Profile.Data)
 	if table.find(Config.Account.AllHeroes, player.UserId) then
@@ -231,6 +242,7 @@ local function load(player: Player)
 	end
 	profile:AddUserId(player.UserId)
 	keepHeroes(profile.Data)
+	shadowsBack(profile.Data)
 	profile:Reconcile()
 	profile.OnSessionEnd:Connect(function()
 		sessions[player] = nil

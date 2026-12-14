@@ -299,6 +299,11 @@ local function playArea(page: Frame, api: any)
 			refresh()
 		elseif kind == "Notice" then
 			api.notice(payload, bad ~= false)
+		elseif kind == "Penalty" and type(payload) == "table" then
+			Widgets.alert(api.gui, payload.Title, payload.Text)
+			if bad then
+				UiSound.play("Denied", 0.7)
+			end
 		end
 	end)
 	queue:FireServer("Hello")
@@ -325,7 +330,7 @@ local function playArea(page: Frame, api: any)
 				else "SEARCHING  " .. UiStyle.clock(waited)
 		elseif state.state == "Delayed" then
 			local left = math.max(0, (state.untilAt or 0) - Workspace:GetServerTimeNow())
-			status.Text = "LEFT MATCHES: SEARCH STARTS IN " .. UiStyle.clock(left)
+			status.Text = "QUEUE DELAY  " .. UiStyle.clock(left)
 		elseif state.state == "Reconnect" then
 			status.Text = "YOUR MATCH IS STILL ON"
 		elseif state.state == "Found" or state.state == "Teleporting" then

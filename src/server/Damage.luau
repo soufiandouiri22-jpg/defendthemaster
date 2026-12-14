@@ -11,6 +11,7 @@
 
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local Boosts = require(ReplicatedStorage.Shared.Boosts)
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -122,6 +123,13 @@ function Damage.mitigated(victim: Model, amount: number, magic: boolean, attacke
 	if not owner then
 		return amount
 	end
+	-- Weaker in the film mode's siege of a Master, on a foe from a hero of his or a minion (no `attacker`; only his
+	-- reach the foes there) (Config.Film.Siege).
+	local sieged = Workspace:GetAttribute("FilmSiege")
+	local his = attacker == nil or attacker:GetAttribute("Team") == sieged
+	if sieged and his and victim:GetAttribute("Team") ~= sieged then
+		amount *= Config.Film.Siege.Blow
+	end
 	local now = os.clock()
 	local stats = Items.stats(owner)
 	local defence = if magic then stats.Resist else stats.Armor
@@ -166,7 +174,17 @@ function Damage.mitigated(victim: Model, amount: number, magic: boolean, attacke
 			amount *= 1 - root
 		end
 	end
-	return amount
+	return Damage.spared(victim, amount)
+end
+
+-- `amount` of damage on the hero `victim`, short of felling him in the film mode's siege of a Master, so all of both
+-- teams fight on round him till he falls (owner, 2026-12-11: too few heroes in its shot).
+function Damage.spared(victim: Model, amount: number): number
+	local humanoid = victim:FindFirstChildOfClass("Humanoid")
+	if not Workspace:GetAttribute("FilmSiege") or not humanoid or not victim:GetAttribute("Hero") then
+		return amount
+	end
+	return math.min(amount, math.max(0, humanoid.Health - 1))
 end
 
 -- Wounds `owner`'s hero: he heals `share` less for Shop.WoundTime seconds (a stronger wound overrides a weaker one).

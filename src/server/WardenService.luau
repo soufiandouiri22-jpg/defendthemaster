@@ -202,7 +202,7 @@ local function burn(side: Side, target: Instance, now: number)
 	if humanoid then
 		-- His death may be this warden's kill, as a minion's (ProgressService).
 		ProgressService.hurtByWarden(target :: Model, side.statue)
-		humanoid:TakeDamage(amount)
+		humanoid:TakeDamage(Damage.spared(target :: Model, amount))
 	else
 		MinionService.damage(target :: BasePart, amount, nil)
 	end

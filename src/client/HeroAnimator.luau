@@ -27,6 +27,8 @@ local RUN_SPEED = 17
 local BACK_SPEED = 8
 -- Off the ground for longer than this, a hero lands with the landing clip.
 local LAND_AFTER = 0.35
+-- How long a clip cutting another short (or the fall) eases out of it.
+local CUT_FADE = 0.1
 -- The hero whose feet every hero's sound like.
 local FEET = Config.Heroes.Shadowren
 
@@ -68,6 +70,7 @@ local function fall(hero: Hero)
 	hero.dead = true
 	local death = hero.motions.Death
 	if death then
+		hero.motion:crossfade(CUT_FADE)
 		hero.motion:play(death, 1, nil, false, true)
 	end
 end
@@ -270,6 +273,10 @@ function HeroAnimator.play(
 	local hero = heroes[character]
 	if not hero or hero.dead then
 		return 0
+	end
+	-- Over another clip (an ability cutting a combo's swing short) it eases out of that one, which it jumped out of.
+	if hero.motion:acting() then
+		hero.motion:crossfade(CUT_FADE)
 	end
 	return hero.motion:play(id, speed, startTime, inPlace)
 end

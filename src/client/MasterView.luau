@@ -20,6 +20,7 @@ local Workspace = game:GetService("Workspace")
 local Assets = require(ReplicatedStorage.Shared.Assets)
 local Config = require(ReplicatedStorage.Shared.Config)
 local HeroKit = require(ReplicatedStorage.Shared.HeroKit)
+local Motion = require(ReplicatedStorage.Shared.Motion)
 local Sequence = require(ReplicatedStorage.Shared.Sequence)
 local HeroCamera = require(script.Parent.HeroCamera)
 local HeroSounds = require(script.Parent.HeroSounds)
@@ -497,6 +498,10 @@ local function watch(instance: Instance)
 			view.nextFlinch = clock + flinch.Every
 			act(view, flinch.Motion)
 		end
+	end)
+	-- The Humanoid lets go of his joints as he dies, so his fall could not lay him down (as a hero's, HeroAnimator).
+	humanoid.Died:Connect(function()
+		Motion.holdJoints(model)
 	end)
 	model.Destroying:Connect(function()
 		views[model] = nil

@@ -128,6 +128,55 @@ local function kitSize(name: string): Vector3
 	return if piece then (piece.PrimaryPart :: BasePart).Size else Vector3.one
 end
 
+-- The pieces whose collision is only a shell, hollow inside (owner, 2026-12-11: a hero dashing into the crates was
+-- shut in them), each filled with unseen solids just inside its walls: boxes, and cylinders on the given axis, from
+-- its pivot (bottom centre), measured on the piece at `Height` studs high (in Studio, with points through its
+-- collision).
+local HOLLOW = {
+	crates = {
+		Height = 7,
+		-- The two big crates on each other, and the small one before them.
+		Fills = {
+			{ At = Vector3.new(0.5, 3.4, 1.3), Size = Vector3.new(2.8, 6.4, 2.8) },
+			{ At = Vector3.new(0.1, 1.05, -1.8), Size = Vector3.new(1.4, 1.7, 1.4) },
+		},
+	},
+	barrels = {
+		Height = 4,
+		-- The two standing barrels and the one on its side.
+		Fills = {
+			{ At = Vector3.new(-1.55, 1.9, -1.4), Size = Vector3.new(3.4, 2.2, 2.2), Axis = "Y" },
+			{ At = Vector3.new(0.05, 1.9, 1.8), Size = Vector3.new(3.4, 2.2, 2.2), Axis = "Y" },
+			{ At = Vector3.new(1.9, 1.35, -1.8), Size = Vector3.new(2.6, 1.9, 1.9), Axis = "Z" },
+		},
+	},
+}
+local AXES = { Y = CFrame.Angles(0, 0, math.rad(90)), Z = CFrame.Angles(0, math.rad(90), 0) }
+
+local function fillHollow(m: Model, name: string)
+	local hollow = HOLLOW[name]
+	if not hollow then
+		return
+	end
+	local scale = (m.PrimaryPart :: BasePart).Size.Y / hollow.Height
+	for _, fill: any in hollow.Fills do
+		local part = Instance.new("Part")
+		part.Name = "Fill"
+		part.Anchored = true
+		part.Transparency = 1
+		part.CastShadow = false
+		part.CanTouch = false
+		part.Size = fill.Size * scale
+		if fill.Axis then
+			part.Shape = Enum.PartType.Cylinder
+		end
+		part.CFrame = m:GetPivot()
+			* CFrame.new(fill.At * scale)
+			* (if fill.Axis then AXES[fill.Axis] else CFrame.identity)
+		part.Parent = m
+	end
+end
+
 -- A kit piece scaled by `scale` with its pivot (bottom centre) at `at`. Decoration does not collide.
 local function kit(parent: Instance, name: string, at: CFrame, scale: number, solid: boolean?): Model?
 	local piece = kitPiece(name)
@@ -145,6 +194,8 @@ local function kit(parent: Instance, name: string, at: CFrame, scale: number, so
 				d.CanTouch = false
 			end
 		end
+	else
+		fillHollow(m, name)
 	end
 	m.Parent = parent
 	return m
@@ -305,8 +356,9 @@ local function topOf(m: Model): Vector3
 	return cf.Position + Vector3.new(0, size.Y / 2, 0)
 end
 
--- Fire and its light, rising from `position`.
-local function flame(parent: Instance, position: Vector3, size: number)
+-- Fire and its light (`glow`, else LIGHT.Flame), rising from `position`.
+local function flame(parent: Instance, position: Vector3, size: number, glow: { Brightness: number, Range: number }?)
+	local strength = glow or LIGHT.Flame
 	local holder = Instance.new("Part")
 	holder.Name = "Flame"
 	holder.Anchored = true
@@ -325,8 +377,8 @@ local function flame(parent: Instance, position: Vector3, size: number)
 	fire.Parent = holder
 	local light = Instance.new("PointLight")
 	light.Color = COLORS.Fire
-	light.Range = size * LIGHT.Flame.Range
-	light.Brightness = LIGHT.Flame.Brightness
+	light.Range = size * strength.Range
+	light.Brightness = strength.Brightness
 	light.Shadows = false
 	-- Only the scene's: off on a phone (client MobileGraphics).
 	CollectionService:AddTag(light, "DecorLight")
@@ -334,11 +386,89 @@ local function flame(parent: Instance, position: Vector3, size: number)
 	holder.Parent = parent
 end
 
--- A brazier kit piece with fire in its bowl.
-local function brazier(parent: Instance, name: string, at: CFrame, height: number)
+-- The backwall's flat stone faces, each a box from `from` to `to` (flat along the way it faces, `facing`) in parts of
+-- the piece's size from its middle (measured on its mesh, Art/Models/Colosseum/backwall.glb): the middle behind the
+-- Master, and each pillar's front, its side towards the middle and its outer side. Its Meshy texture is spread so thin
+-- that its stones go soft up close (owner, 2026-12-10), so a tile of the same blocks (Assets.BackwallFace,
+-- Tools/backwall_texture.py) lies over each, its rows running on from face to face, about FACE_ROW studs high; the trims
+-- along the top keep the mesh's own.
+local FACE_INNER_X, FACE_PILLAR_X = 0.3607, 0.4819
+local FACE_BOTTOM, FACE_TOP, FACE_MIDDLE_TOP = -0.4991, 0.4513, 0.3575
+local FACE_MIDDLE_Z, FACE_PILLAR_Z, FACE_BACK_Z = -0.2224, -0.4008, 0.3851
+local BACKWALL_FACES = {
+	{
+		from = Vector3.new(-FACE_INNER_X, FACE_BOTTOM, FACE_MIDDLE_Z),
+		to = Vector3.new(FACE_INNER_X, FACE_MIDDLE_TOP, FACE_MIDDLE_Z),
+		facing = -Vector3.zAxis,
+	},
+}
+for _, side in { -1, 1 } do
+	local inner, outer = side * FACE_INNER_X, side * FACE_PILLAR_X
+	table.insert(BACKWALL_FACES, {
+		from = Vector3.new(math.min(inner, outer), FACE_BOTTOM, FACE_PILLAR_Z),
+		to = Vector3.new(math.max(inner, outer), FACE_TOP, FACE_PILLAR_Z),
+		facing = -Vector3.zAxis,
+	})
+	table.insert(BACKWALL_FACES, {
+		from = Vector3.new(side * FACE_INNER_X, FACE_BOTTOM, FACE_PILLAR_Z),
+		to = Vector3.new(side * FACE_INNER_X, FACE_TOP, FACE_MIDDLE_Z),
+		facing = Vector3.xAxis * -side,
+	})
+	table.insert(BACKWALL_FACES, {
+		from = Vector3.new(outer, FACE_BOTTOM, FACE_PILLAR_Z),
+		to = Vector3.new(outer, FACE_TOP, FACE_BACK_Z),
+		facing = Vector3.xAxis * side,
+	})
+end
+local FACE_ROW, FACE_TILE_ROWS, FACE_TILE_ASPECT = 2.42, 6, 15.6 / 14.52
+local FACE_LIFT = 0.1
+local function backwallFaces(m: Model?)
+	local wall = m and m.PrimaryPart
+	if not wall then
+		return
+	end
+	local size = wall.Size
+	local tall = (FACE_TOP - FACE_BOTTOM) * size.Y
+	local tileV = tall / math.max(1, math.round(tall / FACE_ROW)) * FACE_TILE_ROWS
+	for _, spec in BACKWALL_FACES do
+		local from, to = spec.from * size, spec.to * size
+		local span = to - from
+		local width = if spec.facing.Z ~= 0 then math.abs(span.X) else math.abs(span.Z)
+		local middle = (from + to) / 2 + spec.facing * FACE_LIFT
+		local face = Instance.new("Part")
+		face.Name = "BackwallFace"
+		face.Anchored = true
+		face.CanCollide = false
+		face.CanQuery = false
+		face.CanTouch = false
+		face.CastShadow = false
+		face.Material = wall.Material
+		face.Color = wall.Color
+		face.Size = Vector3.new(width, math.abs(span.Y), 0.1)
+		face.CFrame = wall.CFrame * CFrame.lookAt(middle, middle + spec.facing)
+		local texture = Instance.new("Texture")
+		texture.Texture = Assets.BackwallFace
+		texture.Face = Enum.NormalId.Front
+		texture.StudsPerTileV = tileV
+		texture.StudsPerTileU = tileV * FACE_TILE_ASPECT
+		-- From the pillars' top down, so a lower face's rows go on from theirs.
+		texture.OffsetStudsV = ((FACE_TOP * size.Y - to.Y) % tileV)
+		texture.Parent = face
+		face.Parent = m
+	end
+end
+
+-- A brazier kit piece with fire in its bowl, its light `glow` (else LIGHT.Flame).
+local function brazier(
+	parent: Instance,
+	name: string,
+	at: CFrame,
+	height: number,
+	glow: { Brightness: number, Range: number }?
+)
 	local m = kit(parent, name, at, byHeight(name, height))
 	if m then
-		flame(parent, topOf(m) - Vector3.new(0, height * 0.04, 0), math.max(1.2, height * 0.22))
+		flame(parent, topOf(m) - Vector3.new(0, height * 0.04, 0), math.max(1.2, height * 0.22), glow)
 	end
 end
 
@@ -722,7 +852,7 @@ local function buildBase(map: Folder, team: string): Base
 	local backFront = daisDepth + 1
 
 	-- The backwall stands before the podium wall and carries the great banner.
-	kit(area, "backwall", at(0, 0, backFront + backDepth / 2), backScale)
+	backwallFaces(kit(area, "backwall", at(0, 0, backFront + backDepth / 2), backScale))
 	local bannerScale = byHeight(bannerName, 22 * s)
 	twin(
 		kit(
@@ -750,7 +880,7 @@ local function buildBase(map: Folder, team: string): Base
 				byHeight("statue", STATUE_HEIGHT)
 			)
 		)
-		brazier(area, "brazier_pillar", at(side * 6 * s, DAIS_HEIGHT, 7 * s), 6.5 * s)
+		brazier(area, "brazier_pillar", at(side * 6 * s, DAIS_HEIGHT, 7 * s), 6.5 * s, LIGHT.Throne)
 		brazier(area, "brazier_pillar", at(side * 22.5 * s, 0, 6 * s), 8 * s)
 		kit(area, "cypress", at(side * 28 * s, 0, 14 * s), byHeight("cypress", 14 * s))
 		kit(area, "shrub", at(side * 19 * s, 0, 16 * s), byHeight("shrub", 3.5 * s))

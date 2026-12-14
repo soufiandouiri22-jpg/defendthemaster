@@ -644,6 +644,11 @@ function Motion.playing(self: Motion): string?
 	return if self.action then self.action.id else nil
 end
 
+-- Whether a clip played over the base shows, playing or still fading out.
+function Motion.acting(self: Motion): boolean
+	return self.action ~= nil or self.actionWeight > 0
+end
+
 -- Lets the clip played over the base stand still `seconds` in.
 function Motion.stopAt(self: Motion, seconds: number)
 	if self.action then

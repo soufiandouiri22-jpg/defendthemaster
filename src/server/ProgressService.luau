@@ -415,6 +415,17 @@ function ProgressService.join(player: Instance)
 	end
 end
 
+-- Puts `player` at the top level with every ability at its top rank and no points left (the film mode's, FilmService).
+function ProgressService.max(player: Instance)
+	player:SetAttribute("Level", SETTINGS.MaxLevel)
+	player:SetAttribute("Xp", 0)
+	player:SetAttribute("Points", 0)
+	for _, key in SETTINGS.Upgrades do
+		player:SetAttribute("Rank" .. key, SETTINGS.MaxRank)
+	end
+	ProgressService.refresh(player)
+end
+
 -- Spends one of the hero's points on raising `key` a rank, if it can; whether it did.
 function ProgressService.raise(player: Instance, key: string): boolean
 	if not Leveling.canRaise(player :: any, key) then

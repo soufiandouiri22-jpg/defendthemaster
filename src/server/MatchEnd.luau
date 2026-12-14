@@ -458,12 +458,16 @@ local function left(player: Player, data: Profile.Data)
 	flagged[player.UserId] = player:GetAttribute("Team") or "Blue"
 	local now = os.time()
 	local ranked = MatchSetup.mode() == "Ranked"
-	data.LeaverOpen = {
-		Match = game.PrivateServerId,
-		Record = Leavers.copy(data.Leaver),
-		Rank = table.clone(data.Rank),
-		Games = data.Stats.Games,
-	}
+	-- Left once already (on a server of it that went down), what that leave changed is taken back with this one's.
+	local open = data.LeaverOpen
+	if not open or open.Match ~= game.PrivateServerId then
+		data.LeaverOpen = {
+			Match = game.PrivateServerId,
+			Record = Leavers.copy(data.Leaver),
+			Rank = table.clone(data.Rank),
+			Games = data.Stats.Games,
+		}
+	end
 	data.Stats.Games += 1
 	if ranked then
 		Ranks.apply(data.Rank, false, against(player, data), Leavers.lp(data.Leaver))

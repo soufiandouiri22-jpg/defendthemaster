@@ -114,23 +114,31 @@ local function span(seconds: number): string
 	return minutes(seconds)
 end
 
+-- A penalty's notice, in a box he closes himself (Lobby.Menu's penalty), short and plain as League of Legends'
+-- LeaverBuster tells it (owner, 2026-12-11).
+export type Tell = { Title: string, Text: string }
+
 -- What he is told of the strike `kind` (Leavers.strike) `record` now has.
-function Leavers.told(record: Record, kind: string, now: number): string
+function Leavers.told(record: Record, kind: string, now: number): Tell
 	if kind == "Warning" then
-		return "You left a match. Leaving matches delays your next searches, and more each time."
+		return { Title = "WARNING", Text = "You left a match. Leaving another gives you a penalty." }
 	end
-	local searches = if record.Games == 1
-		then "your next search"
-		else "each of your next " .. record.Games .. " searches"
+	local matches = if record.Games == 1 then "your next match" else "each of your next " .. record.Games .. " matches"
 	if kind == "Lockout" then
-		return string.format(
-			"You left too many matches: no matches for %s, then you wait %s before %s.",
-			span(record.LockUntil - now),
-			minutes(record.Delay),
-			searches
-		)
+		return {
+			Title = "PENALTY",
+			Text = string.format(
+				"You left too many matches. No matchmaking for %s, then a queue delay of %s before %s.",
+				span(record.LockUntil - now),
+				minutes(record.Delay),
+				matches
+			),
+		}
 	end
-	return string.format("You left a match: you wait %s before %s.", minutes(record.Delay), searches)
+	return {
+		Title = "PENALTY",
+		Text = string.format("You left a match. Queue delay: %s before %s.", minutes(record.Delay), matches),
+	}
 end
 
 -- Why `record` keeps him out of the queue till `untilAt`, as `who` ("You" or a party member's name).
@@ -141,7 +149,9 @@ function Leavers.locked(who: string, untilAt: number, now: number): string
 		then span(left)
 		elseif left >= 3600 then hours .. (if hours == 1 then " hour" else " hours")
 		else minutes(math.max(60, left))
-	return who .. " left too many matches: no matches for another " .. wait .. "."
+	return (if who == "You" then "Matchmaking locked: " else "Matchmaking locked for " .. who .. ": ")
+		.. wait
+		.. " left."
 end
 
 return Leavers

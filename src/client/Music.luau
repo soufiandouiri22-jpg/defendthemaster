@@ -22,11 +22,14 @@ local Assets = require(ReplicatedStorage.Shared.Assets)
 local Loading = require(ReplicatedFirst:WaitForChild("Loading"))
 local Trace = require(ReplicatedFirst:WaitForChild("Trace"))
 local Preferences = require(script.Parent.Preferences)
+local Touch = require(script.Parent.Touch)
 
 local Music = {}
 
--- As loud as it always was: 0.18 in a group then left at a SoundGroup's own half volume.
-local VOLUME = 0.09
+-- As loud as it always was: 0.18 in a group then left at a SoundGroup's own half volume. By touch some 9 dB louder
+-- (owner, 2026-12-11): a phone's speaker loses the track's bass, under some 300 Hz, but not the footsteps' highs, and a
+-- mobile mix is louder (about -18 LUFS against -24, Sony's ASWG-R001).
+local VOLUME, TOUCH_VOLUME = 0.09, 0.25
 -- Seconds the track fades in over, in the lobby and in a match (as the arena comes in sight, before the buy phase's
 -- title, BuyPhase).
 local FADE_IN, MATCH_FADE_IN = 1.5, 1.2
@@ -68,7 +71,7 @@ local function subgroup(name: string): SoundGroup
 end
 
 local function level(): number
-	return if quiets > 0 then 0 else VOLUME
+	return if quiets > 0 then 0 else Touch.either(VOLUME, TOUCH_VOLUME)
 end
 
 -- Keeps the music from starting until what it returns is called (at most HELD seconds after the loading screen).

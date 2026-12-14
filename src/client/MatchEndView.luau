@@ -10,7 +10,7 @@
 -- it (VersusView.travel), BACK TO MENU cancelling meanwhile; BACK TO MENU goes back to the lobby, and until the server
 -- sends everyone not searching back a clock counts down. Clicking a player opens his profile (PlayerCard): a star card turns round to it, a row opens it large. A new
 -- tier or the placements' end only says PROMOTED or PLACED in the rewards: its emblem's ceremony waits for the lobby
--- (Lobby.Promotion), as League's. The rest of the HUD hides meanwhile.
+-- (Lobby.Promotion), as League's. The rest of the HUD hides meanwhile, and the chat from the fall on (Chat.hold).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -20,6 +20,7 @@ local Workspace = game:GetService("Workspace")
 local Assets = require(ReplicatedStorage.Shared.Assets)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Ranks = require(ReplicatedStorage.Shared.Ranks)
+local Chat = require(script.Parent.Chat)
 local HeroCamera = require(script.Parent.HeroCamera)
 local Music = require(script.Parent.Music)
 local PlayerCard = require(script.Parent.PlayerCard)
@@ -876,6 +877,8 @@ function MatchEndView.start()
 			return
 		end
 		started = true
+		-- Hidden from the fall on, the results' cards alone on the screen (owner, 2026-12-11), till the lobby.
+		Chat.hold()
 		Music.stop(2.5)
 		local loser = if winner == Config.TeamOrder[1] then Config.TeamOrder[2] else Config.TeamOrder[1]
 		watch(loser)

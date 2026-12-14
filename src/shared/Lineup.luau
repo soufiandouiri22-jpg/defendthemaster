@@ -4,6 +4,7 @@
 -- server comes to the same lineup (MatchSetup.slots in the queue's order, DraftService.assign with these bots).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 
@@ -48,13 +49,30 @@ function Lineup.clash(heroes: { string }): string?
 end
 
 -- The order in which `team`'s bots take their heroes: Config.Bots.Lineup shuffled by the match's `seed`, which the
--- lobby draws for the match and gives both its lineup and the match's record, so the cards and the match agree.
+-- lobby draws for the match and gives both its lineup and the match's record, so the cards and the match agree. In a
+-- match the film mode is on in from the start (the Workspace attribute "FilmCast", server FilmService) it is
+-- Config.Film.Cast instead, shuffled once for both teams and the second team's backwards, so they play different ones;
+-- of a cast of more than both teams hold, the ones left in the middle play in neither, of whom the cast's first is
+-- never one (client Film's close-ups of his face need him).
 function Lineup.botOrder(seed: number, team: string): { string }
-	local order = table.clone(Config.Bots.Lineup)
-	local random = Random.new(seed + (table.find(Config.TeamOrder, team) or 0))
+	local filming = Workspace:GetAttribute("FilmCast") == true
+	local order = table.clone(if filming then Config.Film.Cast else Config.Bots.Lineup)
+	local side = table.find(Config.TeamOrder, team) or 0
+	local random = Random.new(seed + if filming then 0 else side)
 	for index = #order, 2, -1 do
 		local other = random:NextInteger(1, index)
 		order[index], order[other] = order[other], order[index]
+	end
+	local first = table.find(order, Config.Film.Cast[1])
+	if filming and first and first > Config.HeroesPerTeam and first <= #order - Config.HeroesPerTeam then
+		order[first], order[1] = order[1], order[first]
+	end
+	if filming and side == 2 then
+		local backwards = {}
+		for index = #order, 1, -1 do
+			table.insert(backwards, order[index])
+		end
+		return backwards
 	end
 	return order
 end

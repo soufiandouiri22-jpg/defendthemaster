@@ -151,6 +151,7 @@ local hitEvent: RemoteEvent
 local headCheckEvent: RemoteEvent
 local headshotEvent: RemoteEvent
 local knockEvent: RemoteEvent
+local thrownEvent: RemoteEvent
 
 -- Carries a knocked bot (BotService.start sets it), as a knocked player's client carries him.
 CombatService.carryBot = nil :: ((actor: Instance, to: Vector3, height: number, length: number) -> ())?
@@ -266,7 +267,8 @@ end
 
 -- Carries the enemy hero or minion `target` from where it is to `to` (over the ground), in an arc `height` studs high,
 -- in `length` seconds. A player's own client carries him (Net.HeroKnock, HeroControls), BotService a bot,
--- MinionService a minion; the Masters stand fast.
+-- MinionService a minion; the Masters stand fast. Every other client carries a hero along the same arc on its own
+-- screen (Net.HeroThrown), as where he is reaches it from them only in steps.
 local function carry(target: Instance, to: Vector3, height: number, length: number)
 	if target:IsA("BasePart") then
 		MinionService.knock(target, to, height, length)
@@ -278,8 +280,10 @@ local function carry(target: Instance, to: Vector3, height: number, length: numb
 	local owner = Actors.owner(target :: Model)
 	if owner and owner:IsA("Player") then
 		knockEvent:FireClient(owner, to, height, length)
+		thrownEvent:FireAllClients(target, to, height, length, false)
 	elseif owner and CombatService.carryBot then
 		CombatService.carryBot(owner, to, height, length)
+		thrownEvent:FireAllClients(target, to, height, length, true)
 	end
 end
 CombatService.carry = carry
@@ -1352,6 +1356,7 @@ function CombatService.start()
 	headCheckEvent = remote("HeroHeadCheck")
 	headshotEvent = remote("HeroHeadshot")
 	knockEvent = remote("HeroKnock")
+	thrownEvent = remote("HeroThrown")
 	headCheckEvent.OnServerEvent:Connect(claimHead)
 
 	actionEvent.OnServerEvent:Connect(function(player, key, aim)

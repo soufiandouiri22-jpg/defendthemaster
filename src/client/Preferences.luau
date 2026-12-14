@@ -25,6 +25,8 @@ local current: Profile.Settings = Profile.defaultSettings()
 local changed = Instance.new("BindableEvent")
 -- How loud the music and the effects play beside the interface's sounds (Preferences.duck).
 local duck = 1
+-- Whether the music is silenced whatever its setting (Preferences.silence).
+local silenced = false
 
 -- The sound group `name` ("Music", "Effects" or "Interface"), made the first time it is asked for.
 function Preferences.group(name: string): SoundGroup
@@ -43,7 +45,7 @@ local function setVolumes()
 	for _, name in GROUPS do
 		local own = (current :: any)[name] or 1
 		local volume = current.Master * own
-		if name == "Music" and lobby and not current.MenuMusic then
+		if name == "Music" and (silenced or (lobby and not current.MenuMusic)) then
 			volume = 0
 		end
 		if name == "Effects" then
@@ -67,6 +69,12 @@ end
 -- them (UiSound.announce); 1 again when it is over.
 function Preferences.duck(level: number)
 	duck = level
+	setVolumes()
+end
+
+-- Silences all the music, the storm's too, whatever its setting, while `on` (the film mode, client Film).
+function Preferences.silence(on: boolean)
+	silenced = on
 	setVolumes()
 end
 

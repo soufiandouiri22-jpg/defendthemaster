@@ -1,5 +1,6 @@
 // Records an app's largest window with that app's own sound (nothing else from the Mac, no microphone) to an MP4
-// at 60 fps, until it gets SIGINT or SIGTERM. Built and run by record.sh.
+// at 60 fps, until it gets SIGINT or SIGTERM. Built and run by record.sh. When macOS stops the capture on its own (an
+// unknown stream error, minutes in), it goes on a second later into the next part: <out>_2.mp4, <out>_3.mp4, ...
 // Usage: record <out.mp4> [app]        (app: part of the app's name or bundle id, default "Roblox")
 //        record --hq <out.mp4> [app]   (picture only, HEVC at HQ_BITRATE, for footage that gets cut)
 //        record --list                 (the windows it can record)
@@ -16,6 +17,9 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate, SCS
     var writer: AVAssetWriter?
     var input: AVAssetWriterInput?
     var started = false
+    var stopping = false
+    // Starts the capture of the next part, for the recording output's way.
+    var resume: (() -> Void)?
 
     func stream(_ stream: SCStream, didOutputSampleBuffer buffer: CMSampleBuffer, of type: SCStreamOutputType) {
         guard type == .screen, let writer, let input, buffer.isValid, CMSampleBufferGetImageBuffer(buffer) != nil,
@@ -46,16 +50,20 @@ final class Recorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate, SCS
     }
 
     func recordingOutputDidFinishRecording(_ recordingOutput: SCRecordingOutput) {
+        guard stopping else { return }
         print("saved")
         exit(0)
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
         fputs("capture stopped: \(error.localizedDescription)\n", stderr)
-        exit(1)
+        guard !stopping, let resume else { exit(1) }
+        self.stream = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { resume() }
     }
 
     func stop() {
+        stopping = true
         guard let stream else { exit(0) }
         if let writer, let input {
             stream.stopCapture { _ in
@@ -101,6 +109,25 @@ app.setActivationPolicy(.accessory)
 let recorder = Recorder()
 let args = Array(CommandLine.arguments.dropFirst())
 
+func largest(_ app: String) async throws -> SCWindow? {
+    try await windows().filter { matches($0, app) }.max {
+        $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height
+    }
+}
+
+// One part: `window` with its sound to `path`, by the stream's own recording output.
+func record(_ window: SCWindow, _ config: SCStreamConfiguration, to path: String) async throws {
+    let output = SCRecordingOutputConfiguration()
+    output.outputURL = URL(fileURLWithPath: path)
+    output.outputFileType = .mp4
+    output.videoCodecType = .h264
+    let stream = SCStream(
+        filter: SCContentFilter(desktopIndependentWindow: window), configuration: config, delegate: recorder)
+    try stream.addRecordingOutput(SCRecordingOutput(configuration: output, delegate: recorder))
+    recorder.stream = stream
+    try await stream.startCapture()
+}
+
 Task {
     do {
         if args.first == "--list" {
@@ -118,9 +145,7 @@ Task {
             exit(2)
         }
         let name = rest.count > 1 ? rest[1] : "Roblox"
-        let found = try await windows().filter { matches($0, name) }
-        guard let window = found.max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height })
-        else {
+        guard let window = try await largest(name) else {
             fputs("no window of \(name) on screen\n", stderr)
             exit(1)
         }
@@ -167,15 +192,29 @@ Task {
         config.sampleRate = 48000
         config.channelCount = 2
 
-        let output = SCRecordingOutputConfiguration()
-        output.outputURL = URL(fileURLWithPath: out)
-        output.outputFileType = .mp4
-        output.videoCodecType = .h264
-
-        let stream = SCStream(filter: filter, configuration: config, delegate: recorder)
-        try stream.addRecordingOutput(SCRecordingOutput(configuration: output, delegate: recorder))
-        recorder.stream = stream
-        try await stream.startCapture()
+        try await record(window, config, to: out)
+        let base = out.hasSuffix(".mp4") ? String(out.dropLast(4)) : out
+        var part = 1
+        recorder.resume = {
+            Task {
+                while !recorder.stopping {
+                    let path = "\(base)_\(part + 1).mp4"
+                    do {
+                        if let again = try await largest(name) {
+                            try await record(again, config, to: path)
+                            part += 1
+                            print("part \(part): \(path)")
+                            fflush(stdout)
+                            return
+                        }
+                    } catch {
+                        fputs("could not resume: \(error.localizedDescription)\n", stderr)
+                        try? FileManager.default.removeItem(atPath: path)
+                    }
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                }
+            }
+        }
         let owner = window.owningApplication?.applicationName ?? name
         print("window: \(owner): \(window.title ?? "") \(config.width)x\(config.height)")
         fflush(stdout)

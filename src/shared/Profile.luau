@@ -58,6 +58,9 @@ export type Data = {
 	-- Set on every profile made since the starters were cut to five; a profile without it is older and is given the
 	-- heroes everyone had before (ProfileService).
 	KeptHeroes: boolean?,
+	-- Set on every profile made since the shadows came back on by touch; a profile without it has them put on there
+	-- once (ProfileService).
+	ShadowsBack: boolean?,
 	-- The emotes earned (Config.Emotes; the defaults are everyone's without being here).
 	Emotes: { [string]: boolean },
 	-- The emotes he put in the wheel's slots, in their order (Profile.wheel fills the rest), and those earned that he
@@ -90,10 +93,10 @@ export type Data = {
 	Stats: { Games: number, Wins: number, Kills: number, Deaths: number, Assists: number, Mvps: number },
 	Settings: Settings,
 	-- His record of leaving matches (Shared.Leavers), what his last leave left for its match to take back, and
-	-- whether he has yet to be told of his last strike.
+	-- whether he has yet to be told of his last strike (a plain string in a profile from before 2026-12-11).
 	Leaver: any,
 	LeaverOpen: any?,
-	LeaverTell: string?,
+	LeaverTell: (Leavers.Tell | string)?,
 	-- The match from the queue he is in, or left while it runs (MatchSetup): its server's PrivateServerId and the
 	-- access code to come back to it with (QueueService's Reconnect).
 	Match: { Id: string, Code: string, At: number }?,
@@ -107,6 +110,7 @@ function Profile.template(): Data
 		Xp = 0,
 		Heroes = {},
 		KeptHeroes = true,
+		ShadowsBack = true,
 		Emotes = {},
 		Wheel = {},
 		SeenEmotes = {},

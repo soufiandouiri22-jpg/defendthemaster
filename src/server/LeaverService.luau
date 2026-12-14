@@ -46,7 +46,7 @@ local function remove(player: Player)
 			return
 		end
 	end
-	player:Kick("You were removed from the match for being idle.")
+	player:Kick("Removed from the match for being AFK.")
 end
 
 function LeaverService.start()

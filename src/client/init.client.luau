@@ -2,7 +2,7 @@
 -- lobby the menu runs (Lobby.Menu), in a match the arena's views and the HUD, with the draft before the fight and the
 -- end screen after it, from where Play Again goes to the next match; in a new player's first matches the tips show
 -- over them (Tips); on a phone or tablet the match is played with the touch controls (TouchHud) and the world is drawn
--- lighter in both (MobileGraphics). The chat is in both (Chat). The loading screen (ReplicatedFirst.Loading) stays up until the place's world, pictures, music
+-- lighter in both (MobileGraphics). The chat is in both (Chat), and the film mode for the owner's accounts (Film). The loading screen (ReplicatedFirst.Loading) stays up until the place's world, pictures, music
 -- and, in a match, the draft are there, and goes along on every teleport from here. The mouse is the game's gold gauntlet everywhere (Pointer).
 local Players = game:GetService("Players")
 local ReplicatedFirst = game:GetService("ReplicatedFirst")
@@ -14,6 +14,7 @@ local Workspace = game:GetService("Workspace")
 local Loading = require(ReplicatedFirst:WaitForChild("Loading"))
 
 local Chat = require(script.Chat)
+local Film = require(script.Film)
 local MobileGraphics = require(script.MobileGraphics)
 local Music = require(script.Music)
 local Pictures = require(script.Pictures)
@@ -55,6 +56,7 @@ if Workspace:GetAttribute("Role") == "Lobby" then
 	Menu.start()
 	task.spawn(Chat.start)
 	task.spawn(VersusView.travel)
+	task.spawn(Film.start, { transform = Showcase.transform, view = Showcase.view })
 	task.spawn(function()
 		local started = os.clock()
 		while not Showcase.model() and os.clock() - started < 10 do
@@ -72,6 +74,7 @@ local BeastView = require(script.BeastView)
 local BoostView = require(script.BoostView)
 local BuyPhase = require(script.BuyPhase)
 local ClothingWatch = require(script.ClothingWatch)
+local Crowd = require(script.Crowd)
 local DamageView = require(script.DamageView)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Draft = require(script.Draft)
@@ -119,6 +122,10 @@ task.spawn(MasterView.start)
 task.spawn(WardenView.start)
 BeastView.start()
 StormView.start()
+-- Studio's test ground has no stands to stand it in.
+if not (RunService:IsStudio() and Workspace:GetAttribute("TestGround") == true) then
+	task.spawn(Crowd.start)
+end
 HitFeedback.start()
 LightningEffects.start()
 HeroAnimator.start()
@@ -163,6 +170,7 @@ else
 end
 task.spawn(MatchEndView.start)
 task.spawn(LeaverView.start)
+task.spawn(Film.start)
 -- Play Again queues from the end screen: the next match's cards come over it and go along to that match.
 task.spawn(VersusView.travel)
 task.spawn(function()

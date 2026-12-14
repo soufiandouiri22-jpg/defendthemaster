@@ -56,6 +56,8 @@ local RISE = 3
 -- How many studs past the gap where it would change how it moves in a fight (walk up, step beside, back off) a bot
 -- keeps on as it moves, and how many seconds at least it keeps on so.
 local SLACK, HOLD = 2.5, 0.5
+-- How many seconds at least a bot keeps going for what it chose, unless it must turn (think).
+local COMMIT = 1.5
 
 -- A leap or dash under way: the server carries the bot from `from` to `to`, as a player's client carries him.
 type Move = {
@@ -101,14 +103,22 @@ type Bot = {
 	-- The enemy hero it goes after, and the one at its own Master it defends against (raider).
 	prey: Instance?,
 	defending: Instance?,
-	-- Which way it steps around a target it already has in range, so it never stands still in a fight.
+	-- Which way it steps around a target it already has in range (circle), whether it steps now or stands and fights,
+	-- and till when.
 	circle: number,
+	stepping: boolean,
 	circleAt: number,
 	-- What it fights this tick, and the one its attack under way keeps aiming at.
 	aimFor: Instance?,
+	-- What it last chose to go for, as what (think's "doing"), kept till when (COMMIT).
+	goingFor: Instance?,
+	goingDoing: string,
+	goingUntil: number,
 	aiming: Aiming?,
-	-- Whether it went back to heal (Config.Bots: under Retreat of its health, till Healed).
+	-- Whether it went back to heal (Config.Bots: under Retreat of its health, till Healed), and whether it walked over
+	-- to its armory last it chose (think).
 	healing: boolean,
+	shopping: boolean,
 	-- How it moves in its fight: "walk" up to its target, "circle" beside him, "back" away from him; and since when.
 	mode: string,
 	modeAt: number,
@@ -148,9 +158,10 @@ local bots: { Bot } = {}
 local folder: Folder
 local stalls: { [string]: { Vector3 } } = {}
 -- Per team the middles of its spawn pads, which heal (PadService), how near one a bot waits to heal, and how near one
--- it fights back what struck it there; and how far past Sight the hero it fights keeps it from going back to heal.
+-- it fights back what struck it there, and how much further the one it fights there holds it (retreat); and how far
+-- past Sight the hero it fights stays its own (sighted).
 local pads: { [string]: { Vector3 } } = {}
-local PAD_NEAR, PAD_FIGHT, PREY_SLACK = 3, 12, 8
+local PAD_NEAR, PAD_FIGHT, PAD_SLACK, PREY_SLACK = 3, 12, 6, 8
 local made = 0
 -- Per team the heroes still to be played by its next bots.
 local waiting: { [string]: { string } } = {}
@@ -215,7 +226,7 @@ local FLAP_COUNT, FLAP_TIME = 6, 6
 local ODD_GAP = 15
 -- What a bot does standing still, as it should: never stuck then. Not going back to heal or to buy, which it walks to
 -- and is watched in (it stands still for them only on its pad or by its stall, where it does not mean to walk).
-local STILL = { dead = true, cards = true, wait = true, leap = true }
+local STILL = { dead = true, cards = true, wait = true, leap = true, filmOut = true, filmWait = true }
 
 -- A minion's root is moved by the server, not by physics, so its velocity is measured from where it was a moment ago.
 local seen: { [BasePart]: { at: Vector3, time: number, velocity: Vector3 } } = setmetatable({}, { __mode = "k" }) :: any
@@ -376,6 +387,15 @@ local function clear(from: Vector3, to: Vector3): boolean
 	return Workspace:Spherecast(from - back, 1.2, offset + back, walls) == nil
 end
 
+-- The way from the middle of the zone at `front` (its dais's front) through `at` out onto the sand: from behind the
+-- dais's front, straight out to the arena's middle, never on towards the wall behind the throne (owner, 2026-12-11:
+-- Kraeven, on Red's dais, headed behind the throne to leave the zone and stood stuck there under the wardens).
+local function outward(front: Vector3, at: Vector3): Vector3
+	local wall = HeroKit.flat(front).Unit
+	local out = HeroKit.flat(at - front)
+	return if out.Magnitude > 0.1 and out:Dot(wall) <= 0 then out.Unit else -wall
+end
+
 -- `goal`, or where `b` stops short of it outside the enemy zone that it lies in (guarded), on that zone's edge, so a bot
 -- that backs off, steps aside or goes for someone by the zone keeps out of it instead of walking in and out again.
 local function outside(b: Bot, goal: Vector3): Vector3
@@ -383,11 +403,8 @@ local function outside(b: Bot, goal: Vector3): Vector3
 		return goal
 	end
 	local front = fronts[MatchService.enemyOf(b.team)]
-	local out = HeroKit.flat(goal - front)
-	if out.Magnitude < 0.1 then
-		out = HeroKit.flat((b.root :: BasePart).Position - front)
-	end
-	return front + (if out.Magnitude > 0.1 then out.Unit else -front.Unit) * (Config.Master.Zone + WARDEN_MARGIN + 1.5)
+	local at = if HeroKit.flat(goal - front).Magnitude < 0.1 then (b.root :: BasePart).Position else goal
+	return front + outward(front, at) * (Config.Master.Zone + WARDEN_MARGIN + 1.5)
 end
 
 -- Where `b` heads for `goal` when the straight way there runs into its guarded enemy zone: ROUND further round the
@@ -489,20 +506,40 @@ local function walkTo(b: Bot, goal: Vector3, now: number)
 	end
 end
 
--- Steps beside `target`, so a bot that already has its range never stands still in a fight.
+-- How a bot that already has its range moves round `target`, as a player strafes: it steps CIRCLE_STEP seconds round
+-- him at the gap it keeps (CIRCLE_ARC studs of the round ahead at a time), now one way, now the other, then stands
+-- and fights for CIRCLE_REST seconds or so; one that stands in him (the serpent's body) steps out first (owner,
+-- 2026-12-11: stepping ten studs aside by turns, the bots ran to and fro, Bjorn across the serpent).
+local CIRCLE_STEP, CIRCLE_REST, CIRCLE_ARC, CIRCLE_OUT = 0.7, { 0.6, 1.4 }, 8, 1.5
 local function circle(b: Bot, target: Target, now: number)
-	local root = b.root :: BasePart
-	if now - b.circleAt > 2.4 then
-		b.circle = -b.circle
-		b.circleAt = now
-	end
-	local offset = HeroKit.flat(target.position - root.Position)
-	local out = if offset.Magnitude > 0.1 then offset.Unit else HeroKit.flat(root.CFrame.LookVector)
+	local root, humanoid = b.root :: BasePart, b.humanoid :: Humanoid
+	local offset = HeroKit.flat(root.Position - target.position)
+	local out = if offset.Magnitude > 0.1 then offset.Unit else -HeroKit.flat(root.CFrame.LookVector)
 	if out.Magnitude < 0.1 then
 		out = Vector3.zAxis
 	end
-	local side = Vector3.new(-out.Z, 0, out.X) * b.circle
-	walkTo(b, root.Position + side * 10, now)
+	-- Never nearer than CIRCLE_OUT past his edge, and out of him well past where walkTo stops short of its goal.
+	local round = math.max(offset.Magnitude, target.radius + CIRCLE_OUT)
+	if offset.Magnitude < target.radius then
+		walkTo(b, target.position + out * (target.radius + CIRCLE_OUT + 2), now)
+		return
+	end
+	if now >= b.circleAt then
+		b.stepping = not b.stepping
+		if b.stepping then
+			b.circle = if math.random() < 0.6 then -b.circle else b.circle
+			b.circleAt = now + CIRCLE_STEP
+		else
+			b.circleAt = now + CIRCLE_REST[1] + math.random() * (CIRCLE_REST[2] - CIRCLE_REST[1])
+		end
+	end
+	if not b.stepping then
+		humanoid:Move(Vector3.zero)
+		return
+	end
+	local turn = math.min(CIRCLE_ARC / round, math.rad(50)) * b.circle
+	local spot = target.position + CFrame.Angles(0, turn, 0):VectorToWorldSpace(out) * round
+	walkTo(b, Vector3.new(spot.X, root.Position.Y, spot.Z), now)
 end
 
 -- How `b` moves in its fight: `wanted`, unless it began to move otherwise less than HOLD seconds ago.
@@ -515,7 +552,10 @@ end
 
 -- What turns a bot to its aim and holds an ascending one up: constraints, as the server's own CFrame set on the bot
 -- reached the players in steps (owner, 2026-11-01: Rowan and Jestrel moved laggy, turned to every shot ten times a
--- second), a constraint's motion as smoothly as any physics.
+-- second), a constraint's motion as smoothly as any physics. The turn is not rigid but swift, at most TURN_SPEED
+-- radians a second: rigid, it snapped to each new aim of a bot's TICK, ten jerks a second, most of all in Mavorak's
+-- hang in the air turning after a foe (owner, 2026-12-12).
+local TURN_SPEED, TURN_RESPONSE = 14, 60
 local function constraint(root: BasePart, name: string, class: string): any
 	local found = root:FindFirstChild(name)
 	if found then
@@ -530,7 +570,14 @@ local function constraint(root: BasePart, name: string, class: string): any
 		then Enum.PositionAlignmentMode.OneAttachment
 		else Enum.OrientationAlignmentMode.OneAttachment
 	align.Attachment0 = at
-	align.RigidityEnabled = true
+	if class == "AlignOrientation" then
+		align.RigidityEnabled = false
+		align.MaxTorque = math.huge
+		align.MaxAngularVelocity = TURN_SPEED
+		align.Responsiveness = TURN_RESPONSE
+	else
+		align.RigidityEnabled = true
+	end
 	align.Enabled = false
 	align.Parent = root
 	return align
@@ -909,11 +956,13 @@ local function advance(b: Bot, now: number)
 	walkTo(b, front + out.Unit * (Config.Master.Zone + WARDEN_MARGIN + 4), now)
 end
 
--- `heroes` within Sight of `from`.
-local function sighted(heroes: { Target }, from: Vector3): { Target }
+-- `heroes` within Sight of `from`, and `prey` (the hero it fights) PREY_SLACK past it, so one on Sight's edge does not
+-- turn it between him and its minions every tick (owner, 2026-12-11: the bots went to and fro).
+local function sighted(heroes: { Target }, from: Vector3, prey: Instance?): { Target }
 	local near = {}
 	for _, hero in heroes do
-		if HeroKit.flat(hero.position - from).Magnitude <= SETTINGS.Sight then
+		local reach = SETTINGS.Sight + (if prey ~= nil and hero.instance == prey then PREY_SLACK else 0)
+		if HeroKit.flat(hero.position - from).Magnitude <= reach then
 			table.insert(near, hero)
 		end
 	end
@@ -970,7 +1019,7 @@ local function engaged(b: Bot, heroes: { Target }, now: number): Target?
 	local currentAt = -math.huge
 	local answer: Target? = nil
 	local answerAt = now - SETTINGS.Answer
-	for _, hero in sighted(heroes, (b.root :: BasePart).Position) do
+	for _, hero in sighted(heroes, (b.root :: BasePart).Position, b.prey) do
 		local owner = Actors.owner(hero.instance :: Model)
 		local at = owner and ProgressService.hurtBy(b.character :: Model, owner) or -math.huge
 		if hero.instance == b.prey then
@@ -1000,7 +1049,7 @@ local function fighting(b: Bot, heroes: { Target }, now: number): Target?
 	if fought and busy(b, fought, now) then
 		return fought
 	end
-	for _, hero in sighted(heroes, (b.root :: BasePart).Position) do
+	for _, hero in sighted(heroes, (b.root :: BasePart).Position, b.prey) do
 		if busy(b, hero, now) then
 			return hero
 		end
@@ -1094,6 +1143,57 @@ local function playerNear(team: string, hero: Target): boolean
 		end
 	end
 	return false
+end
+
+-- Whether `b` is in the film mode's opening: in a match the film mode is on in from the start (server FilmService's
+-- "FilmCast"), the fight's first Config.Film.Duel seconds, each bot down its own lane and fighting there no enemy bot but
+-- the one of that lane, so the opening has a fight of one against one on every lane, two of them through the middle
+-- (owner, 2026-12-10).
+local fightSince: number? = nil
+-- How far its Master comes down before his siege begins (think), how near him his own team fights his foes, and how far
+-- before him it stands with none there (not at him, where it found no way: owner, 2026-12-11).
+local SIEGE_DOWN, SIEGE_GUARD, SIEGE_BY = 4, 40, 7
+-- The team whose Master's siege has begun (think).
+local siegeOpen: string? = nil
+local function duelling(): boolean
+	if Workspace:GetAttribute("FilmCast") ~= true then
+		return false
+	end
+	fightSince = fightSince or os.clock()
+	return os.clock() - (fightSince :: number) <= Config.Film.Duel
+end
+
+-- Of `heroes`, those `b` may fight from `from`: in the film mode's opening (duelling) only the enemy bot of its lane
+-- and the players, once within Sight, so it goes down its lane first; with that bot down, all, so it fights on by the
+-- others rather than stand waiting for him (owner, 2026-12-10).
+local function rivals(b: Bot, heroes: { Target }, from: Vector3): { Target }
+	if not duelling() then
+		return heroes
+	end
+	local rivalUp = false
+	for _, other in bots do
+		if other.team ~= b.team and other.lane == b.lane and alive(other) then
+			rivalUp = true
+			break
+		end
+	end
+	if not rivalUp then
+		return heroes
+	end
+	local kept = {}
+	for _, hero in heroes do
+		local rival = HeroKit.flat(hero.position - from).Magnitude <= SETTINGS.Sight + PREY_SLACK
+		for _, other in bots do
+			if rival and other.character == hero.instance then
+				rival = other.lane == b.lane
+				break
+			end
+		end
+		if rival then
+			table.insert(kept, hero)
+		end
+	end
+	return kept
 end
 
 -- The enemy hero `b` goes after, of `heroes` (Config.Bots): the one it chose while nobody else of its team fights him
@@ -1252,9 +1352,10 @@ end
 
 -- Sends `b` back to heal under Retreat of its health, till Healed (Config.Bots): by its armory stall first when it has
 -- fewer than Potions potions and can buy one, then to its nearest spawn pad, where it waits. Never out of a fight with a
--- hero (one within Sight, or one hurt it in the last Config.Pads.CombatPause seconds): there it fights on and drinks its
--- potions. On the pad it fights back whatever hurt it in the last CombatPause seconds, a minion too, since the pad does
--- not heal it till then. Whether it went back this tick, and what it fights by its pad instead.
+-- hero (one it may fight that it fights, as think has it, or one hurt it in the last Config.Pads.CombatPause seconds):
+-- there it fights on and drinks its potions. On the pad it fights back whatever hurt it in the last CombatPause
+-- seconds, a minion too, since the pad does not heal it till then. Whether it went back this tick, and what it fights by
+-- its pad instead.
 local function retreat(b: Bot, root: BasePart, now: number): (boolean, Target?)
 	local humanoid = b.humanoid :: Humanoid
 	if humanoid.Health < SETTINGS.Retreat * humanoid.MaxHealth then
@@ -1269,11 +1370,12 @@ local function retreat(b: Bot, root: BasePart, now: number): (boolean, Target?)
 	if hurt and os.clock() - hurt < Config.Pads.CombatPause then
 		return false
 	end
-	-- The hero it fights holds it PREY_SLACK past Sight, so one on Sight's edge does not send it to and fro.
-	for _, hero in (enemiesNear(b.team, root.Position, SETTINGS.Sight + PREY_SLACK)) do
-		if hero.instance == b.prey or HeroKit.flat(hero.position - root.Position).Magnitude <= SETTINGS.Sight then
-			return false
-		end
+	-- Held by the fight with a hero think would go on with (fighting), not by any hero near, so the two agree (owner,
+	-- 2026-12-11: another lane's hero near, or one it did not fight by the serpent, kept it from going back while think
+	-- sent it elsewhere, back and forth).
+	local heroes = enemiesNear(b.team, root.Position, SETTINGS.Sight + PREY_SLACK)
+	if fighting(b, unguarded(b, rivals(b, heroes, root.Position)), now) then
+		return false
 	end
 	local goal: Vector3? = nil
 	if
@@ -1296,12 +1398,26 @@ local function retreat(b: Bot, root: BasePart, now: number): (boolean, Target?)
 			return false
 		end
 		-- By its pad it fights the nearest enemy within PAD_FIGHT of it, or within Sight once struck, till that is
-		-- gone, so it does not step on and off its pad (owner, 2026-11-29: bots stumbled right before their pad).
-		if bestGap <= PAD_FIGHT then
+		-- gone, so it does not step on and off its pad (owner, 2026-11-29: bots stumbled right before their pad); the
+		-- one it fights there holds it PAD_SLACK further, from its pad and from it (owner, 2026-12-11: stepping out to
+		-- one on that edge took it past it, and back to its pad, to and fro).
+		local fought = b.aimFor
+		local slack = if fought then PAD_SLACK else 0
+		if bestGap <= PAD_FIGHT + slack then
 			local struck = ProgressService.hurtAt(humanoid.Parent :: Model)
 			local reach = if struck and os.clock() - struck < Config.Pads.CombatPause then SETTINGS.Sight else PAD_FIGHT
-			local _, near = enemiesNear(b.team, root.Position, reach)
-			local foe = nearest(near, root.Position)
+			local _, near = enemiesNear(b.team, root.Position, reach + slack)
+			local foe, fresh = nil, {}
+			for _, t in near do
+				if t.instance == fought then
+					foe = t
+				elseif HeroKit.flat(t.position - root.Position).Magnitude <= reach then
+					table.insert(fresh, t)
+				end
+			end
+			if not foe and bestGap <= PAD_FIGHT then
+				foe = nearest(fresh, root.Position)
+			end
 			if foe then
 				return false, foe
 			end
@@ -1324,6 +1440,14 @@ local function think(b: Bot, now: number): (string, Target?)
 	if Workspace:GetAttribute("Phase") == "Waiting" then
 		return "cards", nil
 	end
+	-- Once a Master fell the match is over: the bots stand where they are (owner, 2026-12-11: they fought on after it).
+	if Workspace:GetAttribute("Phase") == "Ended" then
+		b.prey, b.aimFor = nil, nil
+		if b.humanoid then
+			b.humanoid:Move(Vector3.zero)
+		end
+		return "ended", nil
+	end
 	if not alive(b) then
 		b.prey = nil
 		if buys() then
@@ -1333,6 +1457,70 @@ local function think(b: Bot, now: number): (string, Target?)
 	end
 	if b.move then
 		return "leap", nil
+	end
+	-- The film mode's siege (BotService.siege): both teams wait where they stand till its Master first came down
+	-- SIEGE_DOWN studs past his dais's front onto the sand, before the camera shows them (Film's siege; owner,
+	-- 2026-12-11: running up to him, they fought him by his throne, and fighting each other meanwhile they drew the
+	-- fight up onto his dais). Then his foes all go for him, and his own team guards him: it fights the foes within
+	-- SIEGE_GUARD studs of him, their heroes first, each the one it fights till he is gone (owner, 2026-12-11: a big
+	-- fight of the whole team on him, his own defending him, not two heroes felling him alone; turning to whoever was
+	-- nearest, they changed foes every second).
+	local sieged = Workspace:GetAttribute("FilmSiege")
+	local body = b.humanoid :: Humanoid
+	if not sieged then
+		siegeOpen = nil
+	else
+		local masters = Workspace:FindFirstChild("Masters")
+		local master = masters and masters:FindFirstChild(sieged .. "Master") :: Model?
+		local front = fronts[sieged]
+		local at = master and master:GetPivot().Position
+		if at and front and HeroKit.flat(at - front):Dot(-front.Unit) >= SIEGE_DOWN then
+			siegeOpen = sieged
+		end
+		if not at or not front or siegeOpen ~= sieged then
+			b.prey, b.aimFor = nil, nil
+			body:Move(Vector3.zero)
+			return "filmWait", nil
+		end
+		local from = (b.root :: BasePart).Position
+		if sieged == b.team then
+			local heroes, near = enemiesNear(b.team, at, SIEGE_GUARD)
+			local minions = {}
+			for _, t in near do
+				if t.instance:IsA("BasePart") then
+					table.insert(minions, t)
+				end
+			end
+			local foe = fighting(b, heroes, now)
+			for _, t in if foe then {} else heroes do
+				if t.instance == b.prey then
+					foe = t
+				end
+			end
+			foe = foe or nearest(heroes, from)
+			for _, t in if foe then {} else minions do
+				if t.instance == b.aimFor then
+					foe = t
+				end
+			end
+			foe = foe or nearest(minions, from)
+			b.prey = if foe and foe.hero then foe.instance else nil
+			b.aimFor = if foe then foe.instance else nil
+			if foe then
+				fight(b, foe, minions, now)
+			else
+				walkTo(b, at - HeroKit.flat(front).Unit * SIEGE_BY, now)
+			end
+			return "filmGuard", foe
+		end
+		local _, others = enemiesNear(b.team, from, math.huge)
+		for _, t in others do
+			if t.instance == master then
+				b.prey, b.aimFor = nil, t.instance
+				fight(b, t, others, now)
+				return "filmSiege", t
+			end
+		end
 	end
 	spend(b)
 	if buys() then
@@ -1353,10 +1541,8 @@ local function think(b: Bot, now: number): (string, Target?)
 	-- Out of an enemy zone its wardens would shoot it in, before anything else.
 	local enemyFront = fronts[MatchService.enemyOf(b.team)]
 	if enemyFront and guarded(b, root.Position) then
-		local away = HeroKit.flat(root.Position - enemyFront)
-		away = if away.Magnitude > 0.1 then away.Unit else -enemyFront.Unit
 		b.aimFor = nil
-		walkTo(b, enemyFront + away * (Config.Master.Zone + WARDEN_MARGIN + 4), now)
+		walkTo(b, enemyFront + outward(enemyFront, root.Position) * (Config.Master.Zone + WARDEN_MARGIN + 4), now)
 		return "leaveZone", nil
 	end
 	local back, padFoe = retreat(b, root, now)
@@ -1365,21 +1551,26 @@ local function think(b: Bot, now: number): (string, Target?)
 	end
 	-- Out of a fight with a hero, over to its armory stall nearby when it has something to buy there (Config.Bots);
 	-- not while it goes back to heal, which sends it there itself for potions (owner, 2026-11-29: struck by its pad, it
-	-- went off to buy an item and back to the pad, again and again).
+	-- went off to buy an item and back to the pad, again and again). It sets off with no enemy hero within PREY_SLACK past
+	-- Sight, and goes on till one comes within Sight (owner, 2026-12-11: one on Sight's edge turned it between the stall
+	-- and the serpent, to and fro).
 	local stall = buys() and nearestStall(b, root.Position)
+	local quiet = SETTINGS.Sight + (if b.shopping then 0 else PREY_SLACK)
+	b.shopping = false
 	if
 		stall
 		and not b.healing
 		and HeroKit.flat(stall - root.Position).Magnitude <= SETTINGS.ShopTrip
 		and not ShopService.atShop(b.actor)
-		and #(enemiesNear(b.team, root.Position, SETTINGS.Sight)) == 0
+		and #(enemiesNear(b.team, root.Position, quiet)) == 0
 		and wantsShop(b)
 	then
-		b.aimFor = nil
+		b.aimFor, b.shopping = nil, true
 		walkTo(b, stall, now)
 		return "shop", nil
 	end
 	local all, enemies = enemiesNear(b.team, root.Position, math.huge)
+	all = rivals(b, all, root.Position)
 	local heroes = unguarded(b, all)
 	enemies = unguarded(b, enemies)
 	-- The hero it fights stays its own on the zone's edge till he is in the zone itself, so one who walks along the
@@ -1414,8 +1605,10 @@ local function think(b: Bot, now: number): (string, Target?)
 		BeastService.release(b.actor)
 	end
 	-- Out of a fight with an enemy hero, the serpent's key, then the serpent itself, before all else (Config.Bots).
+	local urgent = target ~= nil
 	if not target then
 		target = fighting(b, heroes, now) or raider(b, heroes)
+		urgent = target ~= nil
 		local key = if target then nil else keySpot(b)
 		if key then
 			b.prey, b.aimFor = nil, nil
@@ -1431,12 +1624,13 @@ local function think(b: Bot, now: number): (string, Target?)
 	if not target and padFoe then
 		target = padFoe
 		doing = "pad"
+		urgent = true
 	end
 	if doing == "serpent" or doing == "beast" then
 		b.prey = nil
 	elseif target then
 		b.prey = target.instance
-	elseif not nearest(sighted(heroes, root.Position), root.Position) then
+	elseif not nearest(sighted(heroes, root.Position, b.prey), root.Position) then
 		-- With no enemy hero near, its lane (owner, 2026-11-25): the enemy Master once its minions stand at him, the
 		-- enemy minions close to it, then those anywhere on its lane; then on with its lane's minions; then the
 		-- enemy minions of another lane, before an enemy hero further off.
@@ -1452,7 +1646,7 @@ local function think(b: Bot, now: number): (string, Target?)
 			walkTo(b, escort, now)
 			return "push", nil
 		end
-		if not target then
+		if not target and not duelling() then
 			target = minionOf(enemies, root.Position)
 			doing = "help"
 		end
@@ -1464,6 +1658,26 @@ local function think(b: Bot, now: number): (string, Target?)
 	if not target then
 		target = nearest(others, root.Position)
 		doing = "near"
+	end
+	-- What it goes for, unless it must (a hero it fights, one at its own Master, the serpent let loose, a foe by its
+	-- pad), it keeps COMMIT seconds before it changes to anything else, while that lives where it may go for it (owner,
+	-- 2026-12-11: between a hero on the edge of its sight and its lane's minions it changed every tick, to and fro).
+	if target and not urgent and b.goingFor and target.instance ~= b.goingFor and now < b.goingUntil then
+		local kept = targetOf(b.goingFor)
+		local allowed = kept ~= nil and not guarded(b, kept.position)
+		if kept and kept.hero then
+			allowed = false
+			for _, hero in heroes do
+				allowed = allowed or hero.instance == kept.instance
+			end
+		end
+		if kept and allowed then
+			target, doing = kept, b.goingDoing
+			b.prey = if kept.hero then kept.instance else nil
+		end
+	end
+	if target and target.instance ~= b.goingFor then
+		b.goingFor, b.goingDoing, b.goingUntil = target.instance, doing, now + COMMIT
 	end
 	b.aimFor = if target then target.instance else nil
 	-- A hero it turns on gets a moment before the first ability, as a person needs to see him coming.
@@ -1727,9 +1941,14 @@ local function addBot(team: string)
 		prey = nil,
 		defending = nil,
 		healing = false,
+		shopping = false,
 		circle = if math.random() < 0.5 then 1 else -1,
+		stepping = false,
 		circleAt = 0,
 		aimFor = nil,
+		goingFor = nil,
+		goingDoing = "",
+		goingUntil = 0,
 		aiming = nil,
 		mode = "walk",
 		modeAt = 0,
@@ -1763,13 +1982,14 @@ local function removeBot(b: Bot)
 	b.actor:Destroy()
 end
 
--- Every team has TeamSize heroes: as many bots as it lacks players (by their "Team", MatchSetup). A player who leaves
--- is played on by a new bot (heirs).
+-- Every team has TeamSize heroes: as many bots as it lacks players (by their "Team", MatchSetup), the film mode's
+-- owner left out of the match not counted ("FilmBench", server FilmService). A player who leaves is played on by a new
+-- bot (heirs).
 local function balance()
 	for _, team in Config.TeamOrder do
 		local players = 0
 		for _, player in Players:GetPlayers() do
-			if player:GetAttribute("Team") == team and not pending[player] then
+			if player:GetAttribute("Team") == team and not pending[player] and not player:GetAttribute("FilmBench") then
 				players += 1
 			end
 		end
@@ -1841,6 +2061,54 @@ local function takeBack(player: Player)
 	removeBot(b)
 	player:SetAttribute("Hero", hero)
 	balance()
+end
+
+-- The film mode's siege of `team`'s Master (server FilmService, the Workspace attribute "FilmSiege" while it lasts;
+-- owner, 2026-12-11: for the trailer a real fight of the heroes on him, down on the sand, not the serpent's headbutt):
+-- the bots of his foes stand round before his dais's front, SIEGE_RING studs off on the sand of his zone (within
+-- Config.Master.Zone, so he comes out for them) and SIEGE_SPREAD degrees apart, his own team's between them and him, GUARD_RING studs off and GUARD_SPREAD degrees apart,
+-- facing each other, to fight there once he came down (think), all at their full health. His dais's front and the
+-- flat way from it to the arena's middle, nil when there is none.
+local SIEGE_RING, SIEGE_SPREAD = 30, 22
+local GUARD_RING, GUARD_SPREAD = 12, 34
+function BotService.siege(team: string): (Vector3?, Vector3?)
+	local front = fronts[team]
+	if not front then
+		return nil, nil
+	end
+	local out = HeroKit.flat(-front)
+	out = if out.Magnitude > 0.1 then out.Unit else Vector3.zAxis
+	local foes, own = {}, {}
+	for _, b in bots do
+		if b.active then
+			table.insert(if b.team == team then own else foes, b)
+		end
+	end
+	-- One dead comes back there now rather than at his pad after his wait (owner, 2026-12-11: all eight in the shot).
+	local function place(b: Bot, at: Vector3, look: Vector3)
+		if not alive(b) or not b.root then
+			b.arrive = { at = CFrame.lookAt(at + Vector3.yAxis * 3, look + Vector3.yAxis * 3), health = 1 }
+			task.spawn(spawnHero, b)
+			return
+		end
+		local humanoid, root, character = b.humanoid :: Humanoid, b.root :: BasePart, b.character :: Model
+		local lift = Vector3.yAxis * (humanoid.HipHeight + root.Size.Y / 2)
+		b.move, b.path, b.aiming = nil, {}, nil
+		character:PivotTo(CFrame.lookAt(at + lift, look + lift))
+		root.AssemblyLinearVelocity = Vector3.zero
+		humanoid.Health = humanoid.MaxHealth
+	end
+	for i, b in foes do
+		local turn = CFrame.Angles(0, math.rad((i - (#foes + 1) / 2) * SIEGE_SPREAD), 0)
+		place(b, front + turn:VectorToWorldSpace(out) * SIEGE_RING, front)
+	end
+	for i, b in own do
+		local turn = CFrame.Angles(0, math.rad((i - (#own + 1) / 2) * GUARD_SPREAD), 0)
+		local at = front + turn:VectorToWorldSpace(out) * GUARD_RING
+		place(b, at, at + out)
+	end
+	TraceService.mark("film.siege", { team = team, foes = #foes, own = #own })
+	return front, out
 end
 
 export type Layout = {

@@ -16,6 +16,26 @@ Config.Arena = {
 	Radius = 125,
 }
 
+-- The crowd cheering in the stands (owner, 2026-12-11: as light as it can be for the game): plain R15 avatars, one
+-- for each of Roblox's free hairs in `Hairs` (0 none), made once by the server (CrowdService) and stood on the stands'
+-- tiers by every client on its own screen (client Crowd), on a share of the spots `Spacing` studs apart along each
+-- tier: `Share` with a mouse and keys, `TouchShare` on a phone or tablet. `Cheering` of them loop one of Roblox's R15
+-- emotes (`Motions`, by weight), at his own pace and moment; the rest stand still, cheering with a fist or both arms up
+-- or watching: moving, a spectator costs the screen some of its time every frame (2026-12-11, in Studio: 428 of them
+-- all moving 1.9 ms a frame, all still nothing to speak of).
+Config.Crowd = {
+	-- None, Pal Hair, Brown Charmer Hair, Chestnut Bun, Shaggy (not Brown Hair, 62234425: its texture is gone).
+	Hairs = { 0, 63690008, 376548738, 62724852, 20573078 },
+	Spacing = 2.6,
+	Share = 0.18,
+	TouchShare = 0.09,
+	Cheering = 0.45,
+	Motions = {
+		{ Id = "rbxassetid://507770677", Weight = 3 }, -- cheer
+		{ Id = "rbxassetid://507770239", Weight = 1 }, -- wave
+	},
+}
+
 -- The Master is an NPC king on his throne, a giant beside the heroes (three times their size); the throne room grows
 -- with him. He never heals (MasterService). He sits until an enemy (a hero, or a minion when no hero is there) comes
 -- within `Zone` studs of his dais' front, then stands up and fights: enemy heroes first, the nearest of them, else the
@@ -4245,7 +4265,8 @@ Config.Combat = {
 
 -- The arena's light, one of `Presets` by name: "Day" is the warm, sunny afternoon of the designs, "Cool" the same
 -- afternoon a little darker, with less yellow and bluish shade and sky. `Flame` scales the braziers' lights
--- (brightness, reach).
+-- (brightness, reach), `Throne` those of the two braziers on each dais, beside the Master: softer, as they stand so
+-- near him that his skin and white robe burned out white under the others' (owner, 2026-12-10).
 Config.Lighting = {
 	Preset = "Cool",
 	Presets = {
@@ -4270,6 +4291,7 @@ Config.Lighting = {
 			Grade = { Saturation = 0.18, Contrast = 0.1, Brightness = 0.03, Tint = Color3.fromRGB(255, 250, 240) },
 			Bloom = { Intensity = 0.5, Size = 24, Threshold = 1.4 },
 			Flame = { Brightness = 1.4, Range = 6 },
+			Throne = { Brightness = 0.5, Range = 4 },
 		},
 		Cool = {
 			ClockTime = 15.6,
@@ -4292,6 +4314,7 @@ Config.Lighting = {
 			Grade = { Saturation = 0.08, Contrast = 0.16, Brightness = -0.03, Tint = Color3.fromRGB(236, 241, 255) },
 			Bloom = { Intensity = 0.6, Size = 24, Threshold = 1.25 },
 			Flame = { Brightness = 2, Range = 7 },
+			Throne = { Brightness = 0.7, Range = 4.5 },
 		},
 	},
 	-- The storm the beast brings (client StormView; owner, 2026-12-03, after a video of a boss in another game): from
@@ -4452,6 +4475,54 @@ Config.Account = {
 	NoHeroes = {},
 	-- mast3r (DraivoGames) and NoPanicEU.
 	AllEmotes = { 11859499496, 11931432876 },
+}
+
+-- The film mode for the trailer (client Film, server FilmService; owner, 2026-12-10): only the accounts of `Owners`
+-- (mast3r and NoPanicEU) have it, in the real game. `Toggle` turns it on and off (it stays on through teleports),
+-- `Next` plays the next shot (after the last the first), `Again` the last one once more and `All` every next one in
+-- turn, `Gap` seconds apart (for Tools/film.py, which records them and cuts them apart). In a match the heroes stay
+-- on their pads after the cards while it is on, for at most `HoldMost` seconds, until its fly-over over the arena lets
+-- them go. Only the heroes of `Cast` are filmed (owner, 2026-12-10): the bots of a match it is on in from the start
+-- play them (Shared.Lineup.botOrder), its close-ups only show them and in the lobby they transform in this order. For
+-- the fight's first `Duel` seconds those bots fight no enemy bot but the one of their own lane (BotService). For its
+-- siege of Red's Master (FilmService) his most health is `Siege.Health` of his own, so the heroes fell him within the
+-- shot, and his, his wardens', his minions' and his heroes' blows on their foes strike `Siege.Blow` as hard
+-- (Damage.mitigated; owner, 2026-12-11: at their full blows the heroes of so early a match all fell within seconds;
+-- with 0.14 the heroes of a filmed match, some minutes in, felled him in 12 seconds; at 0.3 blows his heroes, some
+-- levels up on them, felled all four of them within 30 seconds).
+-- For the trailer's gameplay (owner, 2026-12-13) it is turned on once the match has begun with the owner playing a
+-- hero of his own: then the damage numbers and the bars over the heroes stay. `Swap` makes his hero the next of `Cast`
+-- where he stands, with the share of health he had (FilmService, HeroService.swap), on or off, to film every hero in
+-- a match or two.
+Config.Film = {
+	Owners = { 11859499496, 11931432876 },
+	Toggle = Enum.KeyCode.P,
+	Next = Enum.KeyCode.N,
+	Again = Enum.KeyCode.J,
+	All = Enum.KeyCode.K,
+	Swap = Enum.KeyCode.C,
+	Gap = 1.5,
+	HoldMost = 600,
+	-- Long enough for the duel shots (client Film's DUELS) after the fly-over and the stands.
+	Duel = 90,
+	Siege = { Health = 0.3, Blow = 0.15 },
+	Cast = {
+		"Shadowren",
+		"Rowan",
+		"Korrund",
+		"Kaeda",
+		"Corvin",
+		"Renka",
+		"Zahra",
+		"Brontar",
+		"Mortael",
+		"Mavorak",
+		"Kraeven",
+		"Jestrel",
+		"Haldrek",
+		"Bjorn",
+		"Astryn",
+	},
 }
 
 -- Ranked (Shared.Ranks), as League of Legends (Docs/League_Reference.md): the tiers in order, the first `Divided` with

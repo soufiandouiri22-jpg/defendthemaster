@@ -1373,6 +1373,20 @@ function BeastService.release(actor: Instance): boolean
 	return true
 end
 
+-- For the film mode (FilmService): the beast comes out of the arena's ground now, as at its time, in place of one about.
+function BeastService.summon()
+	task.spawn(come, arena)
+end
+
+-- For the film mode's siege (FilmService): the beast goes, so it keeps out of the fight.
+function BeastService.clear()
+	local model = Workspace:FindFirstChild("Beast")
+	if model then
+		model:Destroy()
+	end
+	current = nil
+end
+
 -- The fight's start, then `At` seconds, then the beast; on the test ground TestBeast's seconds after the first hero
 -- stands there.
 local function schedule(map: Instance, testing: boolean)

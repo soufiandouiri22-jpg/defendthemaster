@@ -1,7 +1,7 @@
 -- Server entry point of Defend The Master. The lobby (Shared.Places) builds the menu's hall and runs the menu, the
--- party and the queue; a match builds the colosseum, waits for its players (MatchSetup), gives everyone his hero
--- (DraftService: the one chosen in the lobby, or a draft when Config.Draft.Enabled) and plays the match to its end
--- (MatchEnd), from where Play Again queues for the next one (QueueService, its parties MatchEnd's).
+-- party and the queue; a match builds the colosseum and its crowd (CrowdService), waits for its players (MatchSetup),
+-- gives everyone his hero (DraftService: the one chosen in the lobby, or a draft when Config.Draft.Enabled) and plays
+-- the match to its end (MatchEnd), from where Play Again queues for the next one (QueueService, its parties MatchEnd's).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -52,9 +52,11 @@ local BoostService = require(script.BoostService)
 local BotService = require(script.BotService)
 local ColosseumBuilder = require(script.ColosseumBuilder)
 local CombatService = require(script.CombatService)
+local CrowdService = require(script.CrowdService)
 local DraftService = require(script.DraftService)
 local Economy = require(script.Economy)
 local EmoteService = require(script.EmoteService)
+local FilmService = require(script.FilmService)
 local HazardService = require(script.HazardService)
 local HeroService = require(script.HeroService)
 local JumpPadService = require(script.JumpPadService)
@@ -77,6 +79,9 @@ local WardenService = require(script.WardenService)
 
 local testing = TestGround.on()
 local layout = if testing then ColosseumBuilder.buildTestGround() else ColosseumBuilder.build()
+if not testing then
+	CrowdService.start()
+end
 MatchSetup.start()
 ChatService.start()
 DraftService.start()
@@ -98,6 +103,7 @@ JumpPadService.start()
 MasterService.start(layout, if testing then TestGround.MASTERS else nil)
 WardenService.start(layout)
 BeastService.start(layout)
+FilmService.start()
 PadService.start(layout)
 ShopService.start(layout)
 BoostService.start(layout)
@@ -130,6 +136,7 @@ task.spawn(function()
 		local slots = MatchSetup.slots()
 		DraftService.assign(slots)
 		MatchSetup.awaitPlayers()
+		FilmService.studioCast()
 		local shownUntil = Workspace:GetServerTimeNow() + Config.Match.Versus
 		BotService.start(layout, DraftService.botHeroes())
 		HeroService.release(true)
@@ -142,6 +149,8 @@ task.spawn(function()
 		local untilAt = math.max(shownUntil, Workspace:GetServerTimeNow())
 		Workspace:SetAttribute("VersusUntil", untilAt)
 		task.wait(untilAt - Workspace:GetServerTimeNow())
+		-- The film mode may keep them on their pads a while longer, for its shots of them there.
+		FilmService.awaitHold()
 		HeroService.go()
 		MatchService.begin()
 		return

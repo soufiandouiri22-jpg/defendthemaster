@@ -522,8 +522,10 @@ local function tick(now: number)
 			table.insert(combatants, m.root)
 		end
 	end
+	-- Once a Master fell the match is over: they stand where they are (owner, 2026-12-11: they fought on after it).
+	local over = Workspace:GetAttribute("Winner") ~= nil
 	for _, m in table.clone(minions) do
-		if not m.dead and not held(m) and not fly(m, now) then
+		if not m.dead and not held(m) and not fly(m, now) and not over then
 			think(m, combatants, now)
 		end
 	end
@@ -624,6 +626,9 @@ local function wave(doors: { [string]: { CFrame } })
 		end
 	end
 	for _, step in steps do
+		if Workspace:GetAttribute("Winner") ~= nil then
+			return
+		end
 		for _, leaving in step do
 			spawn(leaving.team, leaving.kind, leaving.door, leaving.lane)
 		end
@@ -725,10 +730,10 @@ export type Layout = {
 }
 
 -- A `team` minion of `kind` at `at`, facing `face` (a direction) if given, whose path ends where it stands (Studio's
--- tests and test ground); its root.
-function MinionService.spawnAt(team: string, kind: string, at: Vector3, face: Vector3?): BasePart?
+-- tests and test ground), or goes straight on to `to` if given (the film mode's siege, FilmService); its root.
+function MinionService.spawnAt(team: string, kind: string, at: Vector3, face: Vector3?, to: Vector3?): BasePart?
 	local door = if face then CFrame.lookAt(at, at + face) else CFrame.new(at)
-	return spawn(team, kind, door, { path = { flat(at) }, wave = SETTINGS.Wave, index = 0 })
+	return spawn(team, kind, door, { path = { flat(to or at) }, wave = SETTINGS.Wave, index = 0 })
 end
 
 -- The path through `points`, one after another.
@@ -828,7 +833,7 @@ function MinionService.start(layout: Layout)
 	task.spawn(function()
 		MatchService.awaitFight()
 		task.wait(SETTINGS.FirstWave)
-		while true do
+		while Workspace:GetAttribute("Winner") == nil do
 			task.spawn(wave, layout.minionDoors)
 			task.wait(SETTINGS.WaveInterval)
 		end

@@ -29,7 +29,7 @@ function LeaverView.start()
 
 	local warning = Widgets.dark(gui, UDim2.fromOffset(640, 120), UDim2.fromScale(0.5, 0.3), Vector2.new(0.5, 0.5))
 	warning.Visible = false
-	local title = Widgets.label(warning, "ARE YOU STILL THERE?", 40, C.Gold, nil, C.Edge)
+	local title = Widgets.label(warning, "AFK WARNING", 40, C.Gold, nil, C.Edge)
 	title.Size = UDim2.new(1, 0, 0, 48)
 	title.Position = UDim2.fromOffset(0, 14)
 	local line = Widgets.label(warning, "", 24, C.Cream, nil, C.Edge)
@@ -39,7 +39,7 @@ function LeaverView.start()
 	Widgets.every(line, 0.25, function()
 		if warning.Visible then
 			local left = math.max(0, removeAt - Workspace:GetServerTimeNow())
-			line.Text = "DO SOMETHING OR YOU LEAVE THE MATCH IN " .. UiStyle.clock(left)
+			line.Text = "YOU WILL BE REMOVED FROM THE MATCH IN " .. UiStyle.clock(left)
 		end
 	end)
 
@@ -68,9 +68,9 @@ function LeaverView.start()
 				UiSound.play("Error", 0.8)
 			end
 		elseif kind == "Left" and typeof(value) == "string" then
-			note(string.upper(value) .. " LEFT THE MATCH: A BOT PLAYS ON", C.Cream)
+			note(string.upper(value) .. " LEFT THE MATCH", C.Cream)
 		elseif kind == "Back" and typeof(value) == "string" then
-			note(string.upper(value) .. " IS BACK", C.Gold)
+			note(string.upper(value) .. " RECONNECTED", C.Gold)
 		end
 	end)
 
