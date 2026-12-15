@@ -363,11 +363,11 @@ local function draw(card: Card, entry: Entry)
 		local heroName =
 			Widgets.label(card.inner, string.upper(entry.hero), 32, if titled then C.Gold else C.Cream, nil, C.Edge)
 		heroName.Size = UDim2.new(1, -20, 0, 38)
-		heroName.Position = UDim2.new(0, 10, 1, -PLATE_H - AVATAR / 2 - 46)
+		heroName.Position = UDim2.new(0, 10, 1, -PLATE_H - AVATAR / 2 - 52)
 		if titled then
 			local title = Widgets.label(card.inner, "MASTER OF", 18, C.Gold, nil, C.Edge)
 			title.Size = UDim2.new(1, -20, 0, 20)
-			title.Position = UDim2.new(0, 10, 1, -PLATE_H - AVATAR / 2 - 64)
+			title.Position = UDim2.new(0, 10, 1, -PLATE_H - AVATAR / 2 - 70)
 		end
 	end
 
