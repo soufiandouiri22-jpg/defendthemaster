@@ -116,6 +116,9 @@ return {
 	BackwallFace = "rbxassetid://95761923058929",
 	-- The match music, a seamless loop (Art/Music/determined_pursuit_loop.wav, uploaded by Tools/upload_audio.py).
 	Music = "rbxassetid://97712677913218",
+	-- The crowd in the stands cheering all match long (client Crowd), Pro Sound Effects' "Crowd Cheer And Applause 2", a
+	-- constant fight crowd's loop from Roblox's licensed library (Docs/Third_Party.md).
+	CrowdCheer = "rbxassetid://9112766203",
 	-- The lobby's music until a match starts, "Ancient God" by Gary Boudreaux (CC BY 4.0, Docs/Third_Party.md), a loop
 	-- (Art/Music/ancient_god_loop.wav, uploaded by Tools/upload_audio.py).
 	MenuMusic = "rbxassetid://103026116508266",

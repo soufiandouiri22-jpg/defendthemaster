@@ -13,6 +13,7 @@ local Workspace = game:GetService("Workspace")
 local Assets = require(ReplicatedStorage.Shared.Assets)
 local Loading = require(ReplicatedFirst:WaitForChild("Loading"))
 local Preferences = require(script.Parent.Preferences)
+local Touch = require(script.Parent.Touch)
 
 local UiSound = {}
 
@@ -23,12 +24,14 @@ local UiSound = {}
 -- The bigger kills but one play the first roll of the drum sting, up to its loudest beat and that beat's tail; the
 -- biggest the boom, whole and louder.
 -- A `steady` effect is never sunk under an announcement (Preferences.STEADY). One with `echo` rings out as in a cave:
--- echoed and with a long reverb (owner, 2026-11-20).
+-- echoed and with a long reverb (owner, 2026-11-20). One with `touchGain` plays at that gain instead by touch, where a
+-- phone's speaker loses its low end.
 type Cue = {
 	asset: string,
 	start: number,
 	length: number?,
 	gain: number?,
+	touchGain: number?,
 	near: number?,
 	far: number?,
 	steady: boolean?,
@@ -67,7 +70,8 @@ local CUES: { [string]: Cue } = {
 	LevelUp = { asset = Assets.MagicTwirl, start = 0, length = 1.4, gain = 0.9 },
 	RankUp = { asset = Assets.PowerClunk, start = 0, length = 0.3, gain = 0.5 },
 	UltimateReady = { asset = Assets.SwordDraw, start = 0, length = 0.45, gain = 1.5 },
-	Potion = { asset = Assets.CorkPull, start = 0, length = 0.4, gain = 0.8 },
+	-- The potion's cork some 8 dB louder by touch (owner, 2026-12-15: hardly heard on a phone).
+	Potion = { asset = Assets.CorkPull, start = 0, length = 0.4, gain = 0.8, touchGain = 2 },
 	Scoreboard = { asset = Assets.PaperHandling, start = 0.08, length = 0.37, gain = 0.27 },
 
 	-- A tip of the first matches done (Tips).
@@ -262,7 +266,7 @@ local function start(
 		sound.SoundGroup = Preferences.group(Preferences.STEADY)
 	end
 	sound.SoundId = cue.asset
-	sound.Volume = (volume or 1) * (cue.gain or 1)
+	sound.Volume = (volume or 1) * (if cue.touchGain and Touch.on() then cue.touchGain else cue.gain or 1)
 	if cue.echo then
 		local echo = Instance.new("EchoSoundEffect")
 		echo.Delay = 0.3

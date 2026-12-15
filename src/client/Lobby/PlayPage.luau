@@ -339,7 +339,7 @@ local function playArea(page: Frame, api: any)
 			local hero = clash()
 			status.Text = if hero
 				then string.upper(hero) .. " TWICE: PICK DIFFERENT HEROES"
-				elseif training(mode) then "FIRST MATCH: YOU AND 3 BOTS VS 4 EASY BOTS"
+				elseif training(mode) then "YOUR FIRST FIGHT"
 				elseif not Party.isLeader() and Party.ready() then "WAITING FOR THE LEADER"
 				elseif not Party.isLeader() then "PRESS READY WHEN YOU ARE"
 				elseif not Party.allReady() then "WAITING TILL EVERYONE IS READY"

@@ -1,6 +1,8 @@
 -- Every picture the menu's pages and the HUD can show: each "rbxassetid://" in Config and Assets, without Assets'
--- sounds and the emotes' songs (Config.Emotes.Songs). The loading screen loads them all, so a page shows complete the first time it opens instead of filling in
--- picture by picture (owner, 2026-10-28). A sound missing from SOUNDS only costs one failed request while loading.
+-- sounds, the emotes' songs (Config.Emotes.Songs) and the crowd's motions (Config.Crowd.Motions). The loading screen loads them all, so a page shows complete the first time it opens instead of filling in
+-- picture by picture (owner, 2026-10-28). A sound missing from SOUNDS only costs one failed request while loading; an
+-- animation left in kept the screen up its whole LONGEST wait (owner, 2026-12-15: stuck at 60%), as it loads fine but
+-- never shows as a picture.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Assets = require(ReplicatedStorage.Shared.Assets)
@@ -69,6 +71,7 @@ local SOUNDS = {
 	LandBoom = true,
 	LandBlast = true,
 	LandGust = true,
+	CrowdCheer = true,
 }
 
 local Pictures = {}
@@ -76,7 +79,7 @@ local Pictures = {}
 -- The pictures' content ids, each once.
 function Pictures.all(): { string }
 	local found: { [string]: boolean } = {}
-	local seen: { [any]: boolean } = { [Config.Emotes.Songs] = true }
+	local seen: { [any]: boolean } = { [Config.Emotes.Songs] = true, [Config.Crowd.Motions] = true }
 	local function walk(value: any)
 		if type(value) == "string" then
 			if string.sub(value, 1, 13) == "rbxassetid://" then

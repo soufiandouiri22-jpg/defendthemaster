@@ -483,12 +483,17 @@ end
 -- `frames` that make up the card (all of one size and place): each narrows to its middle line, the front gives way to
 -- the back, and it opens again. `onTurn` hears whether the back now shows. Lights up under the mouse. Returns what
 -- turns it at once, without the movement (a card drawn again that was turned).
+-- `outside` are what stands on the card past the frames' edges (a badge over its top, a round on its plate; owner,
+-- 2026-12-15: the frames cut the badge in half as the card turned): with them the frames do not cut while it turns,
+-- these narrow with the card to its middle line, each with all in it and its text cut only at its own edges, and the
+-- back cuts its own.
 function PlayerCard.flippable(
 	frames: { GuiObject },
 	host: GuiObject,
 	info: Info,
 	radius: number,
-	onTurn: ((back: boolean) -> ())?
+	onTurn: ((back: boolean) -> ())?,
+	outside: { GuiObject }?
 ): () -> ()
 	local light = UiStyle.frame(host, UDim2.fromScale(1, 1))
 	light.Name = "Hover"
@@ -514,13 +519,55 @@ function PlayerCard.flippable(
 	local turned, busy = false, false
 	local back: Frame? = nil
 	local hidden: { GuiObject } = {}
-	local function squeeze(share: number, seconds: number, style: Enum.EasingDirection, shapes: { [GuiObject]: any })
+	type Part = { item: GuiObject, size: UDim2, position: UDim2, clips: boolean, fit: Enum.ScaleType? }
+	-- Everything of `outside` as it stands, set to narrow cleanly: text cut at its label's edges, pictures stretched.
+	local function loose(): { Part }
+		local parts = {}
+		local function add(item: GuiObject)
+			local part: Part =
+				{ item = item, size = item.Size, position = item.Position, clips = item.ClipsDescendants }
+			if item:IsA("TextLabel") then
+				item.ClipsDescendants = true
+			elseif item:IsA("ImageLabel") and item.ScaleType ~= Enum.ScaleType.Stretch then
+				part.fit = item.ScaleType
+				item.ScaleType = Enum.ScaleType.Stretch
+			end
+			table.insert(parts, part)
+		end
+		for _, item in outside or {} do
+			if item.Parent then
+				add(item)
+				for _, inner in item:GetDescendants() do
+					if inner:IsA("GuiObject") then
+						add(inner)
+					end
+				end
+			end
+		end
+		return parts
+	end
+	local function squeeze(
+		share: number,
+		seconds: number,
+		style: Enum.EasingDirection,
+		shapes: { [GuiObject]: any },
+		parts: { Part }
+	)
+		local motion = TweenInfo.new(seconds, Enum.EasingStyle.Sine, style)
+		-- Within the narrowing card each narrows towards its parent's left edge, as what is drawn by scale does.
+		for _, part in parts do
+			local size, position = part.size, part.position
+			TweenService:Create(part.item, motion, {
+				Size = UDim2.new(size.X.Scale, size.X.Offset * share, size.Y.Scale, size.Y.Offset),
+				Position = UDim2.new(position.X.Scale, position.X.Offset * share, position.Y.Scale, position.Y.Offset),
+			}):Play()
+		end
 		local last: Tween? = nil
 		for frame, shape in shapes do
 			local size, position = shape[1], shape[2]
 			local wide = size.X.Offset
 			local narrow = math.max(2, wide * share)
-			last = TweenService:Create(frame, TweenInfo.new(seconds, Enum.EasingStyle.Sine, style), {
+			last = TweenService:Create(frame, motion, {
 				Size = UDim2.new(size.X.Scale, narrow, size.Y.Scale, size.Y.Offset),
 				Position = position + UDim2.fromOffset((0.5 - frame.AnchorPoint.X) * (wide - narrow), 0),
 			})
@@ -533,7 +580,12 @@ function PlayerCard.flippable(
 	local function swap()
 		turned = not turned
 		if turned then
-			back = back or PlayerCard.back(host, info, radius)
+			if not back then
+				local made = PlayerCard.back(host, info, radius)
+				-- What lies on it stays inside it while it turns, as the frames do not cut then.
+				made.ClipsDescendants = outside ~= nil
+				back = made
+			end
 			hidden = {}
 			for _, frame in frames do
 				for _, child in frame:GetChildren() do
@@ -573,17 +625,25 @@ function PlayerCard.flippable(
 		local shapes = {}
 		for _, frame in frames do
 			shapes[frame] = { frame.Size, frame.Position, frame.ClipsDescendants }
-			frame.ClipsDescendants = true
+			frame.ClipsDescendants = outside == nil
 		end
-		squeeze(0, CLOSE, Enum.EasingDirection.In, shapes)
+		local parts = loose()
+		squeeze(0, CLOSE, Enum.EasingDirection.In, shapes, parts)
 		-- A fault in the back still opens the card again rather than leaving it a sliver.
 		local ok, fault = pcall(swap)
 		if not ok then
 			warn("[PlayerCard] turn: " .. tostring(fault))
 		end
-		squeeze(1, OPEN, Enum.EasingDirection.Out, shapes)
+		squeeze(1, OPEN, Enum.EasingDirection.Out, shapes, parts)
 		for frame, shape in shapes do
 			frame.Size, frame.Position, frame.ClipsDescendants = shape[1], shape[2], shape[3]
+		end
+		for _, part in parts do
+			part.item.Size, part.item.Position, part.item.ClipsDescendants = part.size, part.position, part.clips
+			local image = part.item
+			if part.fit and image:IsA("ImageLabel") then
+				image.ScaleType = part.fit
+			end
 		end
 		busy = false
 	end)

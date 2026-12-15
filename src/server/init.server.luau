@@ -15,6 +15,7 @@ local ProfileService = require(script.ProfileService)
 local QueueService = require(script.QueueService)
 local ShowcaseService = require(script.ShowcaseService)
 local TraceService = require(script.TraceService)
+local UpdateService = require(script.UpdateService)
 
 -- Nobody ever plays his own avatar: the menu has no characters (the hall is only seen through the menu's camera), and
 -- in a match HeroService gives everyone his hero. Before anything can yield, or a player who comes in while the match
@@ -32,6 +33,7 @@ ProfileService.start()
 GemService.start()
 Ladder.start()
 MenuService.start()
+UpdateService.start()
 task.spawn(ShowcaseService.start)
 
 if Places.isLobby() then

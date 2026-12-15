@@ -34,6 +34,12 @@ Config.Crowd = {
 		{ Id = "rbxassetid://507770677", Weight = 3 }, -- cheer
 		{ Id = "rbxassetid://507770239", Weight = 1 }, -- wave
 	},
+	-- Their cheering (Assets.CrowdCheer; owner, 2026-12-15: always heard but not loud, louder near them, never
+	-- overwhelming), with the effects: everywhere at `Bed` volume, and from `Voices` spots along the stands at `Near`
+	-- volume within `Full` studs, fading out to nothing at `Gone`. The recording is some 11 dB softer than the match's
+	-- music (RMS -25.5 dB against -14.5, AudioAnalyzer in Play, 2026-12-15): so on the sand's middle about 8 dB under the
+	-- music as it plays, by the stands about as loud as it.
+	Sound = { Bed = 0.12, Near = 0.35, Voices = 12, Full = 30, Gone = 90 },
 }
 
 -- The Master is an NPC king on his throne, a giant beside the heroes (three times their size); the throne room grows
@@ -4448,6 +4454,20 @@ Config.Places = {
 Config.Season = {
 	Number = 1,
 	Ends = { year = 2027, month = 1, day = 31, hour = 23, min = 59, sec = 0 },
+}
+
+-- An update announced to every running server (server UpdateService, client UpdateBanner; owner, 2026-12-15): an
+-- account of `Owners` types `/update <minutes>` (at most `MostMinutes`) in the chat of any server, or the agent
+-- publishes {"at": <unix seconds>} through Open Cloud's MessagingService on `Topic`; `/update cancel` or
+-- {"cancel": true} takes it back. Every server then shows a banner counting down to it and closes its queue, so no
+-- match starts that the restart would cut. The owner restarts the servers himself (Creator Hub, Restart Servers for
+-- Updates); a server still running `Grace` seconds after the time opens its queue again.
+Config.Update = {
+	-- mast3r (DraivoGames) and NoPanicEU.
+	Owners = { 11859499496, 11931432876 },
+	Topic = "Update",
+	MostMinutes = 60,
+	Grace = 900,
 }
 
 -- A player's account (Shared.Account): what he starts with, and the account XP each level asks, `First` for the first

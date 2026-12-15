@@ -885,6 +885,18 @@ local function stage(from: number, to: number, done: number)
 	reach(from + (to - from) * math.clamp(done, 0, 1))
 end
 
+-- How far a stage is that its downloads tell only in part: they fill up to DOWNLOADS of it, and the time it has taken
+-- the rest, slowing as it goes and never past CRAWL of what is left, so the share keeps moving while it waits for
+-- what it cannot measure (owner, 2026-12-15: the downloads were in at once and the share stood still, looking stuck).
+local DOWNLOADS, CRAWL, CRAWL_SECONDS = 0.5, 0.9, 4
+local function crawl(): (number) -> number
+	local since = os.clock()
+	return function(downloaded: number)
+		local done = DOWNLOADS * downloaded
+		return done + (1 - done) * CRAWL * (1 - math.exp(-(os.clock() - since) / CRAWL_SECONDS))
+	end
+end
+
 -- How far the downloads are: what has come in of the most that waited at once since the returned function was made.
 local function downloads(): () -> number
 	local most = 0
@@ -923,16 +935,18 @@ function Loading.finish()
 	reach(LOADED)
 	passed("loaded")
 	fetched = downloads()
+	local crawled = crawl()
 	while not readyNow and not late() do
-		stage(LOADED, CLIENT, fetched())
+		stage(LOADED, CLIENT, crawled(fetched()))
 		task.wait(0.1)
 	end
 	reach(CLIENT)
 	passed("client")
 	fetched = downloads()
+	crawled = crawl()
 	local emptySince = nil
 	while not late() do
-		stage(CLIENT, FETCHED, fetched())
+		stage(CLIENT, FETCHED, crawled(fetched()))
 		if ContentProvider.RequestQueueSize > 0 then
 			emptySince = nil
 		elseif not emptySince then
@@ -953,13 +967,14 @@ function Loading.finish()
 	reach(SETTLED)
 	passed("settled", { frames = frames })
 	local most = 0
+	crawled = crawl()
 	while not late() do
 		local count = left(nil)
 		most = math.max(most, count)
 		if count == 0 then
 			break
 		end
-		stage(SETTLED, 1, 1 - count / most)
+		stage(SETTLED, 1, crawled(1 - count / most))
 		task.wait(0.1)
 	end
 	reach(1)

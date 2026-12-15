@@ -413,8 +413,10 @@ local function draw(card: Card, entry: Entry)
 	name.TextTruncate = Enum.TextTruncate.AtEnd
 	rankLine(plate, entry, AVATAR / 2 + 36)
 
+	local outside: { GuiObject } = { round }
 	if entry.mastery > 0 then
 		local crest = Widgets.crest(card.frame, entry.mastery, CREST, UDim2.new(0.5, 0, 0, -14), Vector2.new(0.5, 0))
+		table.insert(outside, crest)
 		crest.ZIndex = 3
 		for _, child in crest:GetDescendants() do
 			if child:IsA("GuiObject") then
@@ -445,7 +447,8 @@ local function draw(card: Card, entry: Entry)
 				if sent and card.frame:IsDescendantOf(sent) then
 					TeleportService:SetTeleportGui(sent)
 				end
-			end
+			end,
+			outside
 		)
 		if wasTurned then
 			turn()
@@ -538,7 +541,7 @@ local function build(training: boolean?): (ScreenGui, { [string]: Card })
 	end
 
 	local tip = if training
-		then Widgets.label(gui, "TRAINING MATCH: YOU AND 3 BOTS VS 4 EASY BOTS", 30, C.Gold, nil, C.Edge)
+		then Widgets.label(gui, "YOUR FIRST FIGHT", 30, C.Gold, nil, C.Edge)
 		else Widgets.label(gui, TIPS[math.random(#TIPS)], 24, C.Cream, nil, C.Edge)
 	tip.Name = "Tip"
 	tip.Size = UDim2.new(1, -200, 0, 30)

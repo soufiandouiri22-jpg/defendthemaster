@@ -21,6 +21,7 @@ local Pictures = require(script.Pictures)
 local Pointer = require(script.Pointer)
 local Preferences = require(script.Preferences)
 local ProfileClient = require(script.ProfileClient)
+local UpdateBanner = require(script.UpdateBanner)
 
 task.spawn(ProfileClient.start)
 Preferences.start()
@@ -28,6 +29,7 @@ MobileGraphics.start()
 Loading.forTeleport()
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 Pointer.start(playerGui)
+task.spawn(UpdateBanner.start)
 
 -- What the loading screen waits for: the world, everything on the screen, and every picture a page or the HUD can show.
 local function everything(): { Instance | string }

@@ -36,6 +36,7 @@ local MatchSetup = require(script.Parent.MatchSetup)
 local ProfileService = require(script.Parent.ProfileService)
 local Remote = require(script.Parent.Remote)
 local TraceService = require(script.Parent.TraceService)
+local UpdateService = require(script.Parent.UpdateService)
 
 local QueueService = {}
 
@@ -336,6 +337,10 @@ function QueueService.join(player: Player, mode: any)
 		return
 	end
 	if searching[leader] then
+		return
+	end
+	if UpdateService.pending() then
+		event:FireClient(player, "Notice", "An update is coming: new matches start again after it.", true)
 		return
 	end
 	local waiting = partyInfo.unready and partyInfo.unready(player)
@@ -802,6 +807,14 @@ function QueueService.start(given: Parties)
 			QueueService.cancel(leader, "The party changed: the search stopped.")
 		end)
 	end
+	-- An announced update closes the queue (UpdateService): no match starts that the servers' restart would cut.
+	UpdateService.onChanged(function(pending)
+		if pending then
+			for leader in searching do
+				QueueService.cancel(leader, "An update is coming: the search stopped.")
+			end
+		end
+	end)
 	-- A member who switches to a hero another member plays while they search stops the search.
 	ProfileService.onChanged(function(player)
 		local leader, members = partyInfo.partyOf(player)
@@ -881,7 +894,7 @@ function QueueService.start(given: Parties)
 	end
 	task.spawn(function()
 		while true do
-			if lobby or anySearching() then
+			if (lobby or anySearching()) and not UpdateService.pending() then
 				for _, mode in SETTINGS.Modes do
 					if online then
 						matchmakeOnline(mode)
