@@ -127,6 +127,10 @@ if testing then
 end
 -- The longest the match waits for all its heroes (players' and bots') to stand in the arena, should one never come.
 local HEROES_OUT = 10
+-- In Studio the Workspace attribute "TestVersus" (seconds) keeps the cards up longer than Config.Match.Versus, to try
+-- them.
+local studioVersus = if game:GetService("RunService"):IsStudio() then Workspace:GetAttribute("TestVersus") else nil
+local versusSeconds = if type(studioVersus) == "number" then studioVersus else Config.Match.Versus
 task.spawn(function()
 	if Config.Draft.Enabled then
 		MatchSetup.awaitPlayers()
@@ -141,7 +145,7 @@ task.spawn(function()
 		DraftService.assign(slots)
 		MatchSetup.awaitPlayers()
 		FilmService.studioCast()
-		local shownUntil = Workspace:GetServerTimeNow() + Config.Match.Versus
+		local shownUntil = Workspace:GetServerTimeNow() + versusSeconds
 		BotService.start(layout, DraftService.botHeroes())
 		HeroService.release(true)
 		local since = os.clock()

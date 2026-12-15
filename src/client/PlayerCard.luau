@@ -27,11 +27,14 @@ local BANNER = 220
 local AVATAR = 124
 local BADGE, CREST = 96, 96
 -- A card's back: its badge and crest, the avatar's round on top of a card at least BACK_AVATAR_FROM high (the end
--- screen's star cards; the smaller loading cards are full without it and show it on their front), and the turn's
--- halves in seconds (narrowing to its edge, opening again).
+-- screen's star cards; the smaller loading cards are full without it and show it on their front).
 local BACK_BADGE, BACK_CREST, BACK_CREST_TALL = 76, 52, 60
 local BACK_AVATAR, BACK_AVATAR_FROM = 104, 520
-local CLOSE, OPEN = 0.13, 0.16
+-- A card's turn (PlayerCard.flippable): it dips to DIP of its size in DIP_SECONDS under a flash of light that reaches
+-- FLASH (its transparency), shows its other face, and springs back in SPRING_SECONDS as the flash fades and a sheen
+-- sweeps across it in SHEEN_SECONDS.
+local DIP, DIP_SECONDS, FLASH = 0.92, 0.1, 0.5
+local SPRING_SECONDS, SHEEN_SECONDS = 0.36, 0.5
 -- How far under the top of its line a capital of the font (FredokaOne) starts, as a part of the text size: its ascent
 -- of 974 and descent of 236 fill the line, its capitals stand 733 high.
 local CAP_TOP = (974 - 733) / 1210
@@ -480,20 +483,17 @@ function PlayerCard.back(parent: GuiObject, info: Info, radius: number): Frame
 end
 
 -- Makes `host` turn round on a click to show the back of `info`'s card, and back again, together with the other
--- `frames` that make up the card (all of one size and place): each narrows to its middle line, the front gives way to
--- the back, and it opens again. `onTurn` hears whether the back now shows. Lights up under the mouse. Returns what
--- turns it at once, without the movement (a card drawn again that was turned).
--- `outside` are what stands on the card past the frames' edges (a badge over its top, a round on its plate; owner,
--- 2026-12-15: the frames cut the badge in half as the card turned): with them the frames do not cut while it turns,
--- these narrow with the card to its middle line, each with all in it and its text cut only at its own edges, and the
--- back cuts its own.
+-- `frames` that make up the card (all of one size and place): it dips a little about its middle under a flash of
+-- light, shows its other face at the flash's height and springs back to its size as a sheen sweeps across it. A GUI
+-- has no depth, so a card narrowed to its middle line squeezed its pictures but only cut its text (owner, 2026-12-15:
+-- "it deforms"); this turn keeps everything in shape. `onTurn` hears whether the back now shows. Lights up under the
+-- mouse. Returns what turns it at once, without the movement (a card drawn again that was turned).
 function PlayerCard.flippable(
 	frames: { GuiObject },
 	host: GuiObject,
 	info: Info,
 	radius: number,
-	onTurn: ((back: boolean) -> ())?,
-	outside: { GuiObject }?
+	onTurn: ((back: boolean) -> ())?
 ): () -> ()
 	local light = UiStyle.frame(host, UDim2.fromScale(1, 1))
 	light.Name = "Hover"
@@ -515,66 +515,47 @@ function PlayerCard.flippable(
 	button.MouseLeave:Connect(function()
 		Widgets.tween(light, 0.12, { BackgroundTransparency = 1 })
 	end)
+	local flash = UiStyle.frame(host, UDim2.fromScale(1, 1))
+	flash.Name = "Flash"
+	flash.BackgroundColor3 = Color3.fromRGB(255, 244, 222)
+	flash.BackgroundTransparency = 1
+	flash.ZIndex = 18
+	UiStyle.corner(flash, radius)
+	-- A slanted band of light, carried across by its gradient's offset.
+	local sheen = UiStyle.frame(host, UDim2.fromScale(1, 1))
+	sheen.Name = "Sheen"
+	sheen.BackgroundColor3 = Color3.new(1, 1, 1)
+	sheen.Visible = false
+	sheen.ZIndex = 18
+	UiStyle.corner(sheen, radius)
+	local band = Instance.new("UIGradient")
+	band.Rotation = 20
+	band.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.4, 1),
+		NumberSequenceKeypoint.new(0.5, 0.6),
+		NumberSequenceKeypoint.new(0.6, 1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	band.Parent = sheen
+	local own = { [light] = true, [button] = true, [flash] = true, [sheen] = true }
 
 	local turned, busy = false, false
 	local back: Frame? = nil
 	local hidden: { GuiObject } = {}
-	type Part = { item: GuiObject, size: UDim2, position: UDim2, clips: boolean, fit: Enum.ScaleType? }
-	-- Everything of `outside` as it stands, set to narrow cleanly: text cut at its label's edges, pictures stretched.
-	local function loose(): { Part }
-		local parts = {}
-		local function add(item: GuiObject)
-			local part: Part =
-				{ item = item, size = item.Size, position = item.Position, clips = item.ClipsDescendants }
-			if item:IsA("TextLabel") then
-				item.ClipsDescendants = true
-			elseif item:IsA("ImageLabel") and item.ScaleType ~= Enum.ScaleType.Stretch then
-				part.fit = item.ScaleType
-				item.ScaleType = Enum.ScaleType.Stretch
-			end
-			table.insert(parts, part)
-		end
-		for _, item in outside or {} do
-			if item.Parent then
-				add(item)
-				for _, inner in item:GetDescendants() do
-					if inner:IsA("GuiObject") then
-						add(inner)
-					end
-				end
-			end
-		end
-		return parts
-	end
-	local function squeeze(
-		share: number,
-		seconds: number,
-		style: Enum.EasingDirection,
-		shapes: { [GuiObject]: any },
-		parts: { Part }
-	)
-		local motion = TweenInfo.new(seconds, Enum.EasingStyle.Sine, style)
-		-- Within the narrowing card each narrows towards its parent's left edge, as what is drawn by scale does.
-		for _, part in parts do
-			local size, position = part.size, part.position
-			TweenService:Create(part.item, motion, {
-				Size = UDim2.new(size.X.Scale, size.X.Offset * share, size.Y.Scale, size.Y.Offset),
-				Position = UDim2.new(position.X.Scale, position.X.Offset * share, position.Y.Scale, position.Y.Offset),
-			}):Play()
-		end
-		local last: Tween? = nil
+	type Shape = { scale: UIScale, position: UDim2, size: UDim2 }
+	-- Every frame at `share` of its size in `motion`, about its middle: a UIScale scales about the anchor point, so
+	-- the frame moves by the share it lost of its size between anchor and middle.
+	local function resize(shapes: { [GuiObject]: Shape }, share: number, motion: TweenInfo)
 		for frame, shape in shapes do
-			local size, position = shape[1], shape[2]
-			local wide = size.X.Offset
-			local narrow = math.max(2, wide * share)
-			last = TweenService:Create(frame, motion, {
-				Size = UDim2.new(size.X.Scale, narrow, size.Y.Scale, size.Y.Offset),
-				Position = position + UDim2.fromOffset((0.5 - frame.AnchorPoint.X) * (wide - narrow), 0),
-			})
-			last:Play()
-		end
-		if last then
-			last.Completed:Wait()
+			local away = 1 - share
+			local anchor = frame.AnchorPoint
+			local shift = UDim2.fromOffset(
+				(0.5 - anchor.X) * shape.size.X.Offset * away,
+				(0.5 - anchor.Y) * shape.size.Y.Offset * away
+			)
+			TweenService:Create(shape.scale, motion, { Scale = share }):Play()
+			TweenService:Create(frame, motion, { Position = shape.position + shift }):Play()
 		end
 	end
 	local function swap()
@@ -582,20 +563,13 @@ function PlayerCard.flippable(
 		if turned then
 			if not back then
 				local made = PlayerCard.back(host, info, radius)
-				-- What lies on it stays inside it while it turns, as the frames do not cut then.
-				made.ClipsDescendants = outside ~= nil
+				made.ClipsDescendants = true
 				back = made
 			end
 			hidden = {}
 			for _, frame in frames do
 				for _, child in frame:GetChildren() do
-					if
-						child:IsA("GuiObject")
-						and child ~= back
-						and child ~= light
-						and child ~= button
-						and child.Visible
-					then
+					if child:IsA("GuiObject") and child ~= back and not own[child] and child.Visible then
 						child.Visible = false
 						table.insert(hidden, child)
 					end
@@ -622,29 +596,44 @@ function PlayerCard.flippable(
 			return
 		end
 		busy = true
-		local shapes = {}
+		local shapes: { [GuiObject]: Shape } = {}
 		for _, frame in frames do
-			shapes[frame] = { frame.Size, frame.Position, frame.ClipsDescendants }
-			frame.ClipsDescendants = outside == nil
+			local scale = frame:FindFirstChild("TurnScale") :: UIScale?
+			if not scale then
+				local made = Instance.new("UIScale")
+				made.Name = "TurnScale"
+				made.Parent = frame
+				scale = made
+			end
+			shapes[frame] = { scale = scale :: UIScale, position = frame.Position, size = frame.Size }
 		end
-		local parts = loose()
-		squeeze(0, CLOSE, Enum.EasingDirection.In, shapes, parts)
-		-- A fault in the back still opens the card again rather than leaving it a sliver.
+		local dip = TweenInfo.new(DIP_SECONDS, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		resize(shapes, DIP, dip)
+		TweenService:Create(flash, dip, { BackgroundTransparency = FLASH }):Play()
+		task.wait(DIP_SECONDS)
+		-- A fault in the back still brings the card back to its size rather than leaving it dipped.
 		local ok, fault = pcall(swap)
 		if not ok then
 			warn("[PlayerCard] turn: " .. tostring(fault))
 		end
-		squeeze(1, OPEN, Enum.EasingDirection.Out, shapes, parts)
+		resize(shapes, 1, TweenInfo.new(SPRING_SECONDS, Enum.EasingStyle.Back, Enum.EasingDirection.Out))
+		local fade = TweenInfo.new(SPRING_SECONDS, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		TweenService:Create(flash, fade, { BackgroundTransparency = 1 }):Play()
+		band.Offset = Vector2.new(-1, 0)
+		sheen.Visible = true
+		local sweep = TweenService:Create(
+			band,
+			TweenInfo.new(SHEEN_SECONDS, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Offset = Vector2.new(1, 0) }
+		)
+		sweep:Play()
+		task.wait(SPRING_SECONDS)
 		for frame, shape in shapes do
-			frame.Size, frame.Position, frame.ClipsDescendants = shape[1], shape[2], shape[3]
+			shape.scale.Scale = 1
+			frame.Position = shape.position
 		end
-		for _, part in parts do
-			part.item.Size, part.item.Position, part.item.ClipsDescendants = part.size, part.position, part.clips
-			local image = part.item
-			if part.fit and image:IsA("ImageLabel") then
-				image.ScaleType = part.fit
-			end
-		end
+		sweep.Completed:Wait()
+		sheen.Visible = false
 		busy = false
 	end)
 	return swap

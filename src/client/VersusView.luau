@@ -56,7 +56,7 @@ local AVATAR, CREST = 78, 70
 -- How fast the glint goes round the edge of a Legend's card and up, in degrees a second.
 local GLINT = 120
 -- What a card draws on its frame beside its inside (the inside's own pieces go with it), cleared before it draws again.
-local DRAWN = { Crest = true, Avatar = true, Back = true, Hover = true, Turn = true }
+local DRAWN = { Crest = true, Avatar = true, Back = true, Hover = true, Turn = true, Flash = true, Sheen = true }
 -- With HOLD_TURNED a card turned round keeps the screen up for its player, up to TURNED_UNTIL seconds before the
 -- fight; off since the owner wants the screen to last its own time (2026-10-31).
 local HOLD_TURNED = false
@@ -413,10 +413,8 @@ local function draw(card: Card, entry: Entry)
 	name.TextTruncate = Enum.TextTruncate.AtEnd
 	rankLine(plate, entry, AVATAR / 2 + 36)
 
-	local outside: { GuiObject } = { round }
 	if entry.mastery > 0 then
 		local crest = Widgets.crest(card.frame, entry.mastery, CREST, UDim2.new(0.5, 0, 0, -14), Vector2.new(0.5, 0))
-		table.insert(outside, crest)
 		crest.ZIndex = 3
 		for _, child in crest:GetDescendants() do
 			if child:IsA("GuiObject") then
@@ -447,8 +445,7 @@ local function draw(card: Card, entry: Entry)
 				if sent and card.frame:IsDescendantOf(sent) then
 					TeleportService:SetTeleportGui(sent)
 				end
-			end,
-			outside
+			end
 		)
 		if wasTurned then
 			turn()
