@@ -2,17 +2,13 @@
 -- (ReplicatedStorage.Crowd, server CrowdService) on a share of the spots along the tiers that show over the podium
 -- wall, facing the sand, each dressed in his own colours (a part's colour is his clothing): some looping a cheer or a
 -- wave at their own pace and moment, the others standing still in a pose. Fewer by touch. Nothing of them collides, is
--- struck or casts a shadow. Their cheering sounds all along (Config.Crowd.Sound), louder near the stands.
+-- struck or casts a shadow. They make no sound (owner, 2026-12-15: their cheering annoyed him).
 
 local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local SoundService = game:GetService("SoundService")
-local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
-local Assets = require(ReplicatedStorage.Shared.Assets)
 local Config = require(ReplicatedStorage.Shared.Config)
-local Preferences = require(script.Parent.Preferences)
 local Touch = require(script.Parent.Touch)
 
 local Crowd = {}
@@ -213,61 +209,6 @@ local function build(templates: { Model }, stands: { Model })
 	end
 end
 
--- Seconds the cheering fades in over once it has loaded.
-local CHEER_FADE = 2
-
--- One loop of the cheering at `volume`, from `parent` (flat in SoundService), each from its own moment in the
--- recording so they never sound as one.
-local function cheerLoop(parent: Instance, volume: number, from: number): Sound
-	local sound = Instance.new("Sound")
-	sound.SoundId = Assets.CrowdCheer
-	sound.Looped = true
-	sound.Volume = 0
-	sound.SoundGroup = Preferences.group("Effects")
-	sound.Parent = parent
-	local function go()
-		sound.TimePosition = from * sound.TimeLength
-		sound:Play()
-		TweenService:Create(sound, TweenInfo.new(CHEER_FADE), { Volume = volume }):Play()
-	end
-	if sound.IsLoaded then
-		go()
-	else
-		sound.Loaded:Once(go)
-	end
-	return sound
-end
-
--- The crowd's cheering: flat everywhere, and from spots spread evenly along the stands' middle tier.
-local function cheering(stands: { Model })
-	local settings = SETTINGS.Sound
-	cheerLoop(SoundService, settings.Bed, 0)
-	local around = table.clone(stands)
-	table.sort(around, function(a, b)
-		local pa, pb = a:GetPivot().Position, b:GetPivot().Position
-		return math.atan2(pa.Z, pa.X) < math.atan2(pb.Z, pb.X)
-	end)
-	local voices = math.min(settings.Voices, #around)
-	local middle = TIERS[math.ceil(#TIERS / 2)]
-	for k = 1, voices do
-		local piece = around[math.floor((k - 1) * #around / voices) + 1]
-		local part = piece.PrimaryPart
-		if not part then
-			continue
-		end
-		local size = part.Size
-		local spot = Instance.new("Attachment")
-		spot.Name = "CrowdCheer"
-		local height, depth = -size.Y / 2 + middle.Height * size.Y, -size.Z / 2 + middle.Depth * size.Z
-		spot.WorldPosition = (part.CFrame * CFrame.new(0, height, depth)).Position
-		spot.Parent = Workspace.Terrain
-		local sound = cheerLoop(spot, settings.Near, k / (voices + 1))
-		sound.RollOffMode = Enum.RollOffMode.Linear
-		sound.RollOffMinDistance = settings.Full
-		sound.RollOffMaxDistance = settings.Gone
-	end
-end
-
 -- Once the arena and the server's avatars are there.
 function Crowd.start()
 	local map = Workspace:WaitForChild("Map")
@@ -287,9 +228,6 @@ function Crowd.start()
 	end
 	if #templates > 0 and #stands > 0 then
 		build(templates, stands)
-	end
-	if #stands > 0 then
-		cheering(stands)
 	end
 end
 

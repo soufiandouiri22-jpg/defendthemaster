@@ -71,7 +71,6 @@ local SOUNDS = {
 	LandBoom = true,
 	LandBlast = true,
 	LandGust = true,
-	CrowdCheer = true,
 }
 
 local Pictures = {}

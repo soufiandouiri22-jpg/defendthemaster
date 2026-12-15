@@ -1,7 +1,7 @@
 -- The bots (Config.Bots): AI heroes that fill both teams up to TeamSize, as many fewer on a team as it has players. A
 -- bot is an Actor (a Configuration in ServerStorage.Bots) whose hero the server moves: it plays to kill the enemy
 -- Master (Config.Bots): the enemy's serpent let loose at its Master before all; then an enemy hero it fights or one at
--- its own Master; then the serpent's key and the serpent, which it lets loose with the key at once; near the enemy Master while its minions stand at him and no enemy hero is close, him; with no enemy hero close, its own lane (LANES): it clears the enemy minions on it
+-- its own Master; then the serpent (never its key, the players'); near the enemy Master while its minions stand at him and no enemy hero is close, him; with no enemy hero close, its own lane (LANES): it clears the enemy minions on it
 -- and walks with its lane's minions to the enemy Master, else clears another lane's; else it goes after an enemy hero
 -- no one of its team fights yet, anywhere in the arena, and helps with one only when all are taken; with none alive it
 -- fights the other enemies, and with none left
@@ -30,7 +30,6 @@ local HeroKit = require(ReplicatedStorage.Shared.HeroKit)
 local Items = require(ReplicatedStorage.Shared.Items)
 local Leveling = require(ReplicatedStorage.Shared.Leveling)
 local Actors = require(script.Parent.Actors)
-local BeastService = require(script.Parent.BeastService)
 local CombatService = require(script.Parent.CombatService)
 local DraftService = require(script.Parent.DraftService)
 local Economy = require(script.Parent.Economy)
@@ -1057,21 +1056,6 @@ local function fighting(b: Bot, heroes: { Target }, now: number): Target?
 	return nil
 end
 
--- Where the serpent's key lies for `b`'s team (or anyone's) to take, out of a guarded enemy zone; nil when it does not.
-local function keySpot(b: Bot): Vector3?
-	local only = Workspace:GetAttribute("SerpentKeyFor")
-	local spot = Workspace:GetAttribute("SerpentKeySpot")
-	if
-		Workspace:GetAttribute("SerpentKey") ~= "Dropped"
-		or (only ~= nil and only ~= b.team)
-		or typeof(spot) ~= "Vector3"
-		or guarded(b, spot)
-	then
-		return nil
-	end
-	return spot
-end
-
 -- Whether `b`, DEFEND_FAR or more from the enemy `hero` at its own Master, leaves him to a bot of its team nearer him.
 local function leftToOthers(b: Bot, hero: Target, from: Vector3): boolean
 	local gap = HeroKit.flat(hero.position - from).Magnitude
@@ -1600,21 +1584,12 @@ local function think(b: Bot, now: number): (string, Target?)
 			end
 		end
 	end
-	-- With the key it lets the serpent loose at once; while another is about it waits (Config.Bots).
-	if b.actor:GetAttribute("SerpentKey") then
-		BeastService.release(b.actor)
-	end
-	-- Out of a fight with an enemy hero, the serpent's key, then the serpent itself, before all else (Config.Bots).
+	-- Out of a fight with an enemy hero, the serpent itself before all else; its key is left to the players
+	-- (Config.Bots).
 	local urgent = target ~= nil
 	if not target then
 		target = fighting(b, heroes, now) or raider(b, heroes)
 		urgent = target ~= nil
-		local key = if target then nil else keySpot(b)
-		if key then
-			b.prey, b.aimFor = nil, nil
-			walkTo(b, key, now)
-			return "key", nil
-		end
 		if not target and serpent then
 			target = serpent
 			doing = "beast"

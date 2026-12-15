@@ -30,6 +30,7 @@ local Workspace = game:GetService("Workspace")
 local Config = require(ReplicatedStorage.Shared.Config)
 local HeroKit = require(ReplicatedStorage.Shared.HeroKit)
 local Actors = require(script.Parent.Actors)
+local BadgeAwards = require(script.Parent.BadgeAwards)
 local CombatService = require(script.Parent.CombatService)
 local Damage = require(script.Parent.Damage)
 local Remote = require(script.Parent.Remote)
@@ -821,8 +822,8 @@ local function takeKey(hero: Hero)
 	Workspace:SetAttribute("SerpentKeyTeam", hero.team)
 end
 
--- The key's life: gone when its time is up, falling where its carrier fell, taken by the nearest hero allowed who
--- touches it (within `Reach`, his feet near the floor under it).
+-- The key's life: gone when its time is up, falling where its carrier fell, taken by the nearest player's hero allowed
+-- who touches it (within `Reach`, his feet near the floor under it); never by a bot's (Config.Beast).
 local function keyStep()
 	local state = Workspace:GetAttribute("SerpentKey")
 	if not state then
@@ -861,7 +862,8 @@ local function keyStep()
 		for _, hero in heroes() do
 			local distance = HeroKit.flat(hero.root.Position - spot).Magnitude
 			if
-				(only == nil or hero.team == only)
+				hero.actor:IsA("Player")
+				and (only == nil or hero.team == only)
 				and distance <= best
 				and math.abs(hero.root.Position.Y - ROOT_HEIGHT - floor) < 4
 			then
@@ -1368,6 +1370,9 @@ function BeastService.release(actor: Instance): boolean
 	end
 	local from = hero.root.Position
 	TraceService.mark("key.release", { hero = hero.character.Name, team = hero.team })
+	if actor:IsA("Player") then
+		BadgeAwards.award(actor, "SerpentTamer")
+	end
 	clearKey()
 	task.spawn(come, arena, { team = hero.team, from = from, master = master })
 	return true

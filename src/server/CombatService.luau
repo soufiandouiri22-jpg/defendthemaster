@@ -27,6 +27,7 @@ local Items = require(ReplicatedStorage.Shared.Items)
 local Leveling = require(ReplicatedStorage.Shared.Leveling)
 local Motion = require(ReplicatedStorage.Shared.Motion)
 local Actors = require(script.Parent.Actors)
+local BadgeAwards = require(script.Parent.BadgeAwards)
 local Damage = require(script.Parent.Damage)
 local EmoteService = require(script.Parent.EmoteService)
 local MatchService = require(script.Parent.MatchService)
@@ -241,6 +242,9 @@ local function damage(player: Instance, character: Model, enemy: Enemy, amount: 
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	if humanoid then
 		humanoid:TakeDamage(amount)
+		if model:GetAttribute("Master") and player:IsA("Player") then
+			BadgeAwards.masterStruck(player, model)
+		end
 		if model:GetAttribute("Hero") then
 			ProgressService.hurt(model, player)
 			local back = Damage.struck(player, model, raw, basic)

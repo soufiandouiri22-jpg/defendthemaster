@@ -34,12 +34,6 @@ Config.Crowd = {
 		{ Id = "rbxassetid://507770677", Weight = 3 }, -- cheer
 		{ Id = "rbxassetid://507770239", Weight = 1 }, -- wave
 	},
-	-- Their cheering (Assets.CrowdCheer; owner, 2026-12-15: always heard but not loud, louder near them, never
-	-- overwhelming), with the effects: everywhere at `Bed` volume, and from `Voices` spots along the stands at `Near`
-	-- volume within `Full` studs, fading out to nothing at `Gone`. The recording is some 11 dB softer than the match's
-	-- music (RMS -25.5 dB against -14.5, AudioAnalyzer in Play, 2026-12-15): so on the sand's middle about 8 dB under the
-	-- music as it plays, by the stands about as loud as it.
-	Sound = { Bed = 0.12, Near = 0.35, Voices = 12, Full = 30, Gone = 90 },
 }
 
 -- The Master is an NPC king on his throne, a giant beside the heroes (three times their size); the throne room grows
@@ -256,7 +250,8 @@ Config.Wardens = {
 -- heals `Heal` of its health a second. Dead, it falls with its Death clip and sinks into the sand, gone `Dying`
 -- seconds after.
 -- Slain, it leaves its key (`Key`, owner 2026-11-26, as League's Eye of the Herald) floating `Float` studs over where
--- it died, for the team that slew it to take: a hero of that team touching it (within `Reach` studs) carries it over
+-- it died, for the team that slew it to take: a player's hero of that team touching it (within `Reach` studs; never a
+-- bot's, owner 2026-12-15: they took it and let it loose at once, it is the players' to play) carries it over
 -- his head. Its carrier slain, it falls where he fell for anyone to take; `Lasts` seconds after it was first taken it
 -- is gone. Its carrier lets the beast loose with `Key.Press` (`Release`): it bursts out of the ground beside him in
 -- `Rumble` seconds, flies `Leap` studs towards the enemy Master in `Flight` seconds, and `Wake` seconds after it landed
@@ -4175,8 +4170,8 @@ Config.Respawn = {
 -- A bot keeps on the enemy hero it fights, but when he has not hurt it in `Answer` seconds and another enemy hero
 -- within `Sight` has, it turns on the one who hurt it last (owner, 2026-11-25).
 -- The serpent (Config.Beast) comes before its lane, its minions and an enemy hero it only goes after (owner,
--- 2026-11-27: it matters most): its key, lying for its team or for anyone, then the serpent itself, and with the key
--- it lets the serpent loose at once. Only a fight with an enemy hero within `Sight` keeps it, while he or it struck
+-- 2026-11-27: it matters most), but never its key (owner, 2026-12-15: they took it and let the serpent loose at once;
+-- it is the players'). Only a fight with an enemy hero within `Sight` keeps it, while he or it struck
 -- the other in the last `Busy` seconds, or one at its own Master.
 -- A new player's first match is a training match (owner, 2026-12-09, as League's intro bots; QueueService): he and
 -- three bots against four, every bot playing by `Training` over the rest (slower to answer, longer rests, wider
@@ -4468,6 +4463,27 @@ Config.Update = {
 	Topic = "Update",
 	MostMinutes = 60,
 	Grace = 900,
+}
+
+-- The game's Roblox badges (server BadgeAwards; owner, 2026-12-15, as Rivals has them): each one's badge id, made
+-- through Open Cloud (legacy-badges), 0 for one not made yet (its icon: Art/Badges/v2/<name>.png, Tools/badge_art.py
+-- store). Welcome on
+-- coming in, and EarlyFighter too while `Early` is on (until the launch); FirstVictory a won match; MasterSlayer the
+-- hero whose hit on the enemy Master was the last before he fell, at most `SlayerCredit` seconds before; SerpentTamer
+-- letting the serpent loose with its key; MasterOf a hero's mastery at Config.Mastery.Title; RankedReady Ranked
+-- unlocked (Shared.Ranks). The last three, and FirstVictory, also come to whoever already has them when he comes in.
+Config.Badges = {
+	Ids = {
+		Welcome = 3873576355017141,
+		EarlyFighter = 4222554974804297,
+		FirstVictory = 2227206888404167,
+		MasterSlayer = 2294030676569184,
+		SerpentTamer = 946251296548255,
+		MasterOf = 3855155323190999,
+		RankedReady = 1285355425417211,
+	},
+	Early = true,
+	SlayerCredit = 10,
 }
 
 -- A player's account (Shared.Account): what he starts with, and the account XP each level asks, `First` for the first

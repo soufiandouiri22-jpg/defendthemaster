@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Places = require(ReplicatedStorage.Shared.Places)
+local BadgeAwards = require(script.BadgeAwards)
 local ChatService = require(script.ChatService)
 local GemService = require(script.GemService)
 local Ladder = require(script.Ladder)
@@ -30,6 +31,7 @@ end
 TraceService.start()
 
 ProfileService.start()
+BadgeAwards.start()
 GemService.start()
 Ladder.start()
 MenuService.start()
