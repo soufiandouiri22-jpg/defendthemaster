@@ -469,18 +469,43 @@ GEM_PILES = [
 ]
 
 
+# A Robux product's icon is drawn in a 256 square and saved at 512, as Roblox asks, and Roblox shows it cut to the
+# circle inside its square (the game page's store, owner 2026-12-15: the tile's corners and the outer gems were cut).
+# What lies on its ground is scaled about the middle so its farthest point stays about 104 from it, inside the ring.
+PRODUCT_SIZE = 512
+GEM_PACK_SCALE = [1.05, 0.94, 0.83, 0.73]
+PASS_SCALE = {"premium": 1.0, "level": 0.9, "levels": 0.88, "bundle": 0.95}
+
+
+def product_grids(scale):
+    """The grid of a Robux product's icon in units of a 256 square, and the same grid for what lies on its ground,
+    for a 256 drawing scaled by `scale` about the middle."""
+    x, y = grid(PRODUCT_SIZE, PRODUCT_SIZE)
+    x, y = x * 256 / PRODUCT_SIZE, y * 256 / PRODUCT_SIZE
+    return (x, y), (128 + (x - 128) / scale, 128 + (y - 128) / scale)
+
+
+def product_ground(rgba, x, y):
+    """A Robux product's dark purple ground, out to every edge, with a gold ring just inside Roblox's circle."""
+    n = 256
+    t = np.clip(np.hypot(x - n / 2, y - n * 0.45) / (n * 0.62), 0, 1)[..., None]
+    paint(rgba, np.ones_like(x), rgb(92, 40, 160) * (1 - t) + rgb(28, 10, 52) * t)
+    ring = np.hypot(x - n / 2, y - n / 2) - (n / 2 - 9)
+    paint(rgba, band(ring, 3) * 0.75, rgb(255, 206, 90))
+    rgba[..., 3] = 1
+
+
 def gem_pack(index, background):
-    """Pack `index`'s heap of gems over a purple glow; with `background`, on a dark rounded tile for its Robux
+    """Pack `index`'s heap of gems over a purple glow; with `background`, on a Robux product's ground for its
     product's icon, else on nothing for the shop's cards."""
     n = 256
-    x, y = grid(n, n)
-    rgba = np.zeros(x.shape + (4,), np.float32)
     if background:
-        tile = rounded_box(x, y, n / 2, n / 2, n / 2 - 2, n / 2 - 2, 40)
-        t = np.clip(np.hypot(x - n / 2, y - n * 0.45) / (n * 0.7), 0, 1)[..., None]
-        paint(rgba, coverage(tile), rgb(92, 40, 160) * (1 - t) + rgb(28, 10, 52) * t)
-        paint(rgba, band(tile + 6, 3) * 0.6, rgb(255, 206, 90))
-        rgba[..., 3] = coverage(tile)
+        (gx, gy), (x, y) = product_grids(GEM_PACK_SCALE[index])
+        rgba = np.zeros(x.shape + (4,), np.float32)
+        product_ground(rgba, gx, gy)
+    else:
+        x, y = grid(n, n)
+        rgba = np.zeros(x.shape + (4,), np.float32)
     # Round, and gone well inside the square's edges, so no edge of the picture shows on a card.
     r = np.hypot(x - n / 2, y - n / 2)
     window = np.clip(1 - r / (n * 0.46), 0, 1) ** 1.5
@@ -510,16 +535,13 @@ def polyline_sdf(x, y, points, radius):
 
 
 def pass_product(kind):
-    """A Robux product of the season pass on the gem packs' dark purple tile: the premium track's gold crown, green
+    """A Robux product of the season pass on the gem packs' ground: the premium track's gold crown, green
     chevrons pointing up for bought levels (one for a level, three for ten), or the crown over two chevrons for the
     premium track with ten levels."""
     n = 256
-    x, y = grid(n, n)
+    (gx, gy), (x, y) = product_grids(PASS_SCALE[kind])
     rgba = np.zeros(x.shape + (4,), np.float32)
-    tile = rounded_box(x, y, n / 2, n / 2, n / 2 - 2, n / 2 - 2, 40)
-    t = np.clip(np.hypot(x - n / 2, y - n * 0.45) / (n * 0.7), 0, 1)[..., None]
-    paint(rgba, coverage(tile), rgb(92, 40, 160) * (1 - t) + rgb(28, 10, 52) * t)
-    paint(rgba, band(tile + 6, 3) * 0.6, rgb(255, 206, 90))
+    product_ground(rgba, gx, gy)
     r = np.hypot(x - n / 2, y - n / 2)
     paint(rgba, np.exp(-(r / (n * 0.26)) ** 2) * 0.5, rgb(214, 150, 255))
 
@@ -558,7 +580,7 @@ def pass_product(kind):
         sparkles = [(46, 52, 14), (212, 60, 12), (40, 200, 10)]
     for k, (sx, sy, sr) in enumerate(sparkles):
         sparkle(rgba, x, y, sx, sy, sr, 0.9 if k == 0 else 0.7)
-    rgba[..., 3] = coverage(tile)
+    rgba[..., 3] = 1
     save(rgba, f"pass_{kind}_icon.png")
 
 

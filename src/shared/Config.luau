@@ -4447,7 +4447,7 @@ Config.Places = {
 -- The season, for the ranks and the pass: its number and when it ends (UTC).
 Config.Season = {
 	Number = 1,
-	Ends = { year = 2026, month = 12, day = 31, hour = 23, min = 59, sec = 0 },
+	Ends = { year = 2027, month = 1, day = 31, hour = 23, min = 59, sec = 0 },
 }
 
 -- A player's account (Shared.Account): what he starts with, and the account XP each level asks, `First` for the first
