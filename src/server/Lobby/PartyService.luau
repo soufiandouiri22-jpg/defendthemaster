@@ -195,11 +195,20 @@ local function invite(from: Player, targetId: any)
 		return
 	end
 	local _, members = PartyService.partyOf(from)
+	if table.find(members, target) then
+		notice(from, target.DisplayName .. " is already in your party.", true)
+		return
+	end
 	if #members >= Config.Queue.PartySize then
 		notice(from, "Your party is full.", true)
 		return
 	end
 	invites[targetId] = invites[targetId] or {}
+	-- One invite at a time: another while it runs would stack a second card on his screen.
+	if (invites[targetId][from.UserId] or 0) > os.clock() then
+		notice(from, "You already invited " .. target.DisplayName .. ".", true)
+		return
+	end
 	invites[targetId][from.UserId] = os.clock() + INVITE_TIME
 	event:FireClient(target, "Invited", { from = from.UserId, name = from.DisplayName })
 	notice(from, "Invite sent to " .. target.DisplayName .. ".", false)
@@ -207,6 +216,12 @@ end
 
 local function accept(player: Player, fromId: any)
 	local pending = invites[player.UserId]
+	if typeof(fromId) == "number" and leaderOf[player.UserId] and leaderOf[player.UserId] == leaderOf[fromId] then
+		if pending then
+			pending[fromId] = nil
+		end
+		return
+	end
 	local expires = typeof(fromId) == "number" and pending and pending[fromId]
 	if not expires or os.clock() > expires then
 		notice(player, "That invite has run out.", true)

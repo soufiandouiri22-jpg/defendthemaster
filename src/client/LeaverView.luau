@@ -71,6 +71,8 @@ function LeaverView.start()
 			note(string.upper(value) .. " LEFT THE MATCH", C.Cream)
 		elseif kind == "Back" and typeof(value) == "string" then
 			note(string.upper(value) .. " RECONNECTED", C.Gold)
+		elseif kind == "Joined" and typeof(value) == "string" then
+			note(string.upper(value) .. " JOINED THE MATCH", C.Gold)
 		end
 	end)
 

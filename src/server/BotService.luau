@@ -29,6 +29,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local HeroKit = require(ReplicatedStorage.Shared.HeroKit)
 local Items = require(ReplicatedStorage.Shared.Items)
 local Leveling = require(ReplicatedStorage.Shared.Leveling)
+local Profile = require(ReplicatedStorage.Shared.Profile)
 local Actors = require(script.Parent.Actors)
 local CombatService = require(script.Parent.CombatService)
 local DraftService = require(script.Parent.DraftService)
@@ -36,6 +37,7 @@ local Economy = require(script.Parent.Economy)
 local HeroService = require(script.Parent.HeroService)
 local MatchService = require(script.Parent.MatchService)
 local MatchSetup = require(script.Parent.MatchSetup)
+local ProfileService = require(script.Parent.ProfileService)
 local ProgressService = require(script.Parent.ProgressService)
 local ShopService = require(script.Parent.ShopService)
 local TraceService = require(script.Parent.TraceService)
@@ -1984,10 +1986,45 @@ local function balance()
 	end
 end
 
+-- What one the queue sent in to take a bot's place (Backfill) does not take over from it: its score is its own.
+local SCORE = {
+	Kills = true,
+	Deaths = true,
+	Assists = true,
+	HeroDamage = true,
+	MasterDamage = true,
+	KillsSinceDeath = true,
+	DeathsSinceKill = true,
+	DeathStreak = true,
+	LastDeath = true,
+}
+
+-- Whether someone of `team` other than `except` plays `hero`.
+local function playing(team: string, hero: string, except: Bot): boolean
+	for _, other in bots do
+		if other ~= except and other.team == team and other.hero == hero then
+			return true
+		end
+	end
+	for _, player in Players:GetPlayers() do
+		if player:GetAttribute("Team") == team and player:GetAttribute("Hero") == hero then
+			return true
+		end
+	end
+	return false
+end
+
 -- A player who comes into the match takes over from a bot of his team: the one playing on for him since he left
 -- (heirs), else one playing no one, else any. He gets its hero with all it carries, where it stands with its share of
--- health; while it is dead he waits for it to come back, as League's reconnecting player waits out his death.
+-- health; while it is dead he waits for it to come back, as League's reconnecting player waits out his death. One the
+-- queue sent in (Backfill), who had no place in the match, plays his own hero instead where nobody of his team plays
+-- it, with the bot's level, gold and items but not its score.
 local function takeBack(player: Player)
+	-- The match lets one the queue sent in only once it read him in its record (MatchSetup).
+	local since = os.clock()
+	while player.Parent and player:GetAttribute("Team") == nil and MatchSetup.queued() and os.clock() - since < 15 do
+		task.wait(0.25)
+	end
 	local team = player:GetAttribute("Team")
 	if typeof(team) ~= "string" then
 		return
@@ -1996,6 +2033,12 @@ local function takeBack(player: Player)
 	local mine: Bot? = nil
 	-- One who left before the bots came out finds his place's hero with a bot playing no one.
 	local picked = DraftService.heroOf(player)
+	local own: string? = nil
+	if not picked then
+		local data = ProfileService.await(player, 10)
+		own = if data then Profile.showcase(data) else nil
+		picked = own
+	end
 	while player.Parent do
 		local free, any = nil, nil
 		mine = nil
@@ -2026,13 +2069,23 @@ local function takeBack(player: Player)
 		balance()
 		return
 	end
+	local joining = own ~= nil and b ~= mine
 	for _, key in CARRIED do
-		player:SetAttribute(key, b.actor:GetAttribute(key))
+		if not (joining and SCORE[key]) then
+			player:SetAttribute(key, b.actor:GetAttribute(key))
+		end
 	end
 	local humanoid = b.humanoid :: Humanoid
 	HeroService.arrive(player, (b.character :: Model):GetPivot(), humanoid.Health / math.max(humanoid.MaxHealth, 1))
-	TraceService.mark("leaver.takeback", { hero = b.hero, team = team, own = b == mine }, player)
 	local hero = b.hero
+	if joining and own and Config.Heroes[own] and not playing(team, own, b) then
+		hero = own
+	end
+	TraceService.mark(
+		"leaver.takeback",
+		{ hero = hero, bot = b.hero, team = team, own = b == mine, joining = joining },
+		player
+	)
 	removeBot(b)
 	player:SetAttribute("Hero", hero)
 	balance()

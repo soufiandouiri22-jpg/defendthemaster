@@ -4175,8 +4175,9 @@ Config.Respawn = {
 -- the other in the last `Busy` seconds, or one at its own Master.
 -- A new player's first match is a training match (owner, 2026-12-09, as League's intro bots; QueueService): he and
 -- three bots against four, every bot playing by `Training` over the rest (slower to answer, longer rests, wider
--- misses, fewer potions, going after an enemy hero only within `Hunt` studs, not across the arena), the bots of the
--- team without a player striking for `Damage` of what they would.
+-- misses, fewer potions, going after an enemy hero only within `Hunt` studs, not across the arena), the bots of a
+-- team without a player, and every bot hitting a player's hero, striking for `Damage` of what they would. Other new
+-- players join it on either team while it starts (server Backfill).
 Config.Bots = {
 	Training = {
 		Reaction = { Min = 2.4, Max = 4 },
@@ -5119,7 +5120,8 @@ Config.FirstMatch = {
 -- The queue (QueueService): parties of up to `PartySize` wait for a match of two teams of Config.HeroesPerTeam. Players
 -- are matched within `Window` rating of the one who waited longest, `Grow` more for every second he waited. After
 -- `FillAfter` seconds bots fill the empty places: in Quick Play always, in Ranked only once each team has `RankedHumans`
--- real players.
+-- real players. A Quick Play match takes searchers into bots' places until `Backfill` seconds into its fight (server
+-- Backfill).
 Config.Queue = {
 	Modes = { "QuickPlay", "Ranked" },
 	PartySize = 4,
@@ -5127,6 +5129,7 @@ Config.Queue = {
 	Grow = 10,
 	FillAfter = 30,
 	RankedHumans = 2,
+	Backfill = 240,
 }
 -- The draft (design 07, DraftService): the teams pick in `Order`, `Turn` seconds each; a bot picks after a moment
 -- between `BotDelay`'s two. Each hero once per match, while the picker has an untaken one of his own. After the last

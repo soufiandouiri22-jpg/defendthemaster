@@ -212,11 +212,16 @@ local function reflect(owner: Instance, victim: Model, character: Model, amount:
 end
 
 -- `player`'s hit of `amount` (Damage: his items' effects, the target's defence, his lifesteal, wounds and thorns);
--- `basic` when it is an M1 hit. In a training match the trainee's enemy bots strike for Config.Bots.Training.Damage.
+-- `basic` when it is an M1 hit. In a training match the bots of a team without a player, and every bot hitting a
+-- player's hero, strike for Config.Bots.Training.Damage.
 local function damage(player: Instance, character: Model, enemy: Enemy, amount: number, magic: boolean, basic: boolean?)
 	local target = enemy.instance
 	amount = Damage.outgoing(player, amount, magic, target, basic)
-	if not player:IsA("Player") and MatchSetup.trainingFoe(character:GetAttribute("Team")) then
+	if
+		not player:IsA("Player")
+		and MatchSetup.training()
+		and (MatchSetup.trainingFoe(character:GetAttribute("Team")) or Players:GetPlayerFromCharacter(target) ~= nil)
+	then
 		amount *= Config.Bots.Training.Damage
 	end
 	local raw = amount

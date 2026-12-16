@@ -8,7 +8,8 @@
 -- takes the parties out of the queue. Each lobby sends its own players to their match as soon as it sees their
 -- assignment, after their clients have shown the match's cards ("Lineup", from the cards every party brought into the
 -- queue) and sent them along as their teleport's screen (VersusView.travel). In Studio (no teleports) the queue runs in
--- this server alone and only shows the cards and says a match was found.
+-- this server alone and only shows the cards and says a match was found. In Quick Play a party first takes bots' places
+-- in a match under way, if one has room for it (Backfill), and goes there without cards.
 -- A new player who searches alone for Quick Play gets his first match at once as a training match (Profile.training,
 -- owner 2026-12-09, as League's intro bots): no queue, he and three bots against four, the bots easy
 -- (Config.Bots.Training).
@@ -31,6 +32,7 @@ local Lineup = require(ReplicatedStorage.Shared.Lineup)
 local Ranks = require(ReplicatedStorage.Shared.Ranks)
 local Places = require(ReplicatedStorage.Shared.Places)
 local Profile = require(ReplicatedStorage.Shared.Profile)
+local Backfill = require(script.Parent.Backfill)
 local Ladder = require(script.Parent.Ladder)
 local MatchSetup = require(script.Parent.MatchSetup)
 local ProfileService = require(script.Parent.ProfileService)
@@ -531,8 +533,27 @@ local function startMatch(
 	return true
 end
 
--- `leader`'s training match: he on Blue, bots in every other place; the teleport comes with its assignment
--- (checkAssignments), in Studio it is only announced. Without a server he searches as anyone.
+-- Sends the party `ids` into the match under way whose places it took (Backfill), with no cards: the match's are long
+-- gone.
+local function joinRunning(mode: string, code: string, ids: { number })
+	local assignments = MemoryStoreService:GetHashMap("Assignments")
+	local assignment = {
+		code = code,
+		mode = mode,
+		id = HttpService:GenerateGUID(false),
+		at = Workspace:GetServerTimeNow(),
+		running = true,
+	}
+	for _, id in ids do
+		retry(function()
+			assignments:SetAsync(tostring(id), assignment, ENTRY_LIFE)
+		end)
+	end
+end
+
+-- `leader`'s training match: he on Blue, bots in every other place, or another new player's under way (Backfill); the
+-- teleport comes with its assignment (checkAssignments), in Studio it is only announced. Without a server he
+-- searches as anyone.
 function startTraining(leader: number, s: Search)
 	local player = playerOf(leader)
 	if not player then
@@ -557,6 +578,11 @@ function startTraining(leader: number, s: Search)
 				tell(leader)
 			end
 		end)
+		return
+	end
+	local code = Backfill.claim(Backfill.offers("Training"), { leader })
+	if code then
+		joinRunning(s.mode, code, { leader })
 		return
 	end
 	if not startMatch(s.mode, {}, teams, { { leader } }, cards, true) and searching[leader] == s then
@@ -589,6 +615,25 @@ local function matchmakeOnline(mode: string)
 	local entries = {}
 	for _, item in items do
 		table.insert(entries, { key = item.key, value = item.value })
+	end
+	-- In Quick Play a party first takes bots' places in a match under way, longest waited first.
+	if mode == "QuickPlay" and #entries > 0 then
+		local list = Backfill.offers(mode)
+		if #list > 0 then
+			local rest = {}
+			for _, entry in entries do
+				local code = Backfill.claim(list, entry.value.ids)
+				if code then
+					joinRunning(mode, code, entry.value.ids)
+					retry(function()
+						map:RemoveAsync(entry.key)
+					end)
+				else
+					table.insert(rest, entry)
+				end
+			end
+			entries = rest
+		end
 	end
 	local now = Workspace:GetServerTimeNow()
 	for _ = 1, 5 do
@@ -728,6 +773,9 @@ local function teleport(leader: number, s: Search, assignment: any)
 			end
 			task.wait(0.1)
 		end
+	end
+	if assignment.running then
+		send(leader, "Notice", "Joining a match in progress!", false)
 	end
 	local options = Instance.new("TeleportOptions")
 	options.ReservedServerAccessCode = assignment.code

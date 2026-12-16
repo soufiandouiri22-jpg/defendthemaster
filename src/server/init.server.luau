@@ -12,6 +12,7 @@ local ChatService = require(script.ChatService)
 local GemService = require(script.GemService)
 local Ladder = require(script.Ladder)
 local MenuService = require(script.MenuService)
+local PlayTime = require(script.PlayTime)
 local ProfileService = require(script.ProfileService)
 local QueueService = require(script.QueueService)
 local ShowcaseService = require(script.ShowcaseService)
@@ -29,6 +30,7 @@ for _, player in game:GetService("Players"):GetPlayers() do
 end
 -- The log first, so it has everything from the start (Tools/trace.py).
 TraceService.start()
+PlayTime.start()
 
 ProfileService.start()
 BadgeAwards.start()
@@ -51,6 +53,7 @@ if Places.isLobby() then
 end
 
 Workspace:SetAttribute("Role", "Match")
+local Backfill = require(script.Backfill)
 local BeastService = require(script.BeastService)
 local BoostService = require(script.BoostService)
 local BotService = require(script.BotService)
@@ -113,6 +116,7 @@ ShopService.start(layout)
 BoostService.start(layout)
 MatchEnd.start()
 LeaverService.start()
+Backfill.start()
 MatchLog.start()
 QueueService.start({ partyOf = MatchEnd.partyOf })
 print(if testing then "[DefendTheMaster] server started on the test ground" else "[DefendTheMaster] server started")

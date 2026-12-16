@@ -31,10 +31,17 @@ export type Member = {
 }
 export type State = { leader: number, members: { Member } }
 
+-- How long an invite lasts (server PartyService's INVITE_TIME).
+local INVITE_TIME = 30
+
 local state: State = { leader = 0, members = {} }
 local changed = Instance.new("BindableEvent")
 local event: RemoteEvent
 local menu: any = nil
+-- When the invites the player sent run out, by whom he invited, so the list shows them SENT when opened again.
+local sent: { [number]: number } = {}
+-- The invite cards on screen, by who sent them.
+local cards: { [number]: Frame } = {}
 
 function Party.state(): State
 	return state
@@ -191,10 +198,20 @@ local function invitePicker(gui: ScreenGui, api: any)
 				Vector2.new(1, 0.5),
 				26
 			)
-			invite.Activated:Connect(function()
-				event:FireServer("Invite", other.UserId)
+			local function showSent()
 				inviteText.Text = "SENT"
 				Widgets.enable(invite, false, "Gold")
+			end
+			if (sent[other.UserId] or 0) > os.clock() then
+				showSent()
+			end
+			invite.Activated:Connect(function()
+				if (sent[other.UserId] or 0) > os.clock() then
+					return
+				end
+				sent[other.UserId] = os.clock() + INVITE_TIME
+				event:FireServer("Invite", other.UserId)
+				showSent()
 			end)
 		end
 	end
@@ -207,11 +224,16 @@ end
 
 -- The card of an invite that came in.
 local function invitation(gui: ScreenGui, from: number, name: string)
+	if cards[from] then
+		return
+	end
 	local holder = Widgets.popup(gui, "Invitation")
 	-- Tall enough that the buttons stand clear under the portrait.
 	local card = UiStyle.frame(holder, UDim2.fromOffset(520, 214), UDim2.new(0.5, 0, 0, 130), Vector2.new(0.5, 0))
 	card.BackgroundTransparency = 1
+	cards[from] = card
 	card.Destroying:Connect(function()
+		cards[from] = nil
 		holder:Destroy()
 	end)
 	local _, inner = UiStyle.panel(card, UDim2.fromScale(1, 1))
@@ -247,7 +269,7 @@ local function invitation(gui: ScreenGui, from: number, name: string)
 		event:FireServer("Decline", from)
 		card:Destroy()
 	end)
-	task.delay(30, function()
+	task.delay(INVITE_TIME, function()
 		if card.Parent then
 			card:Destroy()
 		end
@@ -287,6 +309,11 @@ function Party.start(api: any)
 	event.OnClientEvent:Connect(function(kind: string, payload: any, bad: boolean?)
 		if kind == "State" then
 			state = payload
+			for _, member in state.members do
+				if cards[member.userId] then
+					cards[member.userId]:Destroy()
+				end
+			end
 			changed:Fire()
 		elseif kind == "Invited" then
 			invitation(api.gui, payload.from, payload.name)

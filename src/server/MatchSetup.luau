@@ -50,7 +50,7 @@ export type Slot = {
 
 local record: Record? = nil
 local over = false
-local RECORD_LIFE, RECORD_RENEW = 120, 30
+local RECORD_LIFE, RECORD_RENEW = 120, 10
 local teamOf: { [number]: string } = {}
 local mode = "QuickPlay"
 local ownSeed = Random.new():NextInteger(1, 2 ^ 30)
@@ -67,9 +67,47 @@ local function readRecord(id: string): Record?
 	return nil
 end
 
+-- Takes in the players a lobby added to the stored record `stored` since (Backfill.claim), each on his team, with his
+-- party.
+local function merge(stored: Record?)
+	local own = record
+	if not own or not stored or type(stored.teams) ~= "table" then
+		return
+	end
+	for team, ids in stored.teams do
+		own.teams[team] = own.teams[team] or {}
+		for _, id in ids do
+			if not teamOf[id] then
+				teamOf[id] = team
+				table.insert(own.teams[team], id)
+				TraceService.mark("backfill.seat", { id = id, team = team })
+			end
+		end
+	end
+	for _, party in stored.parties or {} do
+		local known = false
+		for _, mine in own.parties or {} do
+			known = known or table.find(mine, party[1]) ~= nil
+		end
+		if not known then
+			own.parties = own.parties or {}
+			table.insert(own.parties :: { { number } }, party)
+		end
+	end
+end
+
 local function admit(player: Player)
 	if record then
 		local team = teamOf[player.UserId]
+		if not team then
+			-- One the lobby sent in since to take a bot's place (Backfill) is in the stored record by now.
+			local map = MemoryStoreService:GetHashMap("Matches")
+			local ok, stored = pcall(map.GetAsync, map, game.PrivateServerId)
+			if ok then
+				merge(stored)
+			end
+			team = teamOf[player.UserId]
+		end
 		if not team then
 			TraceService.mark("match.kick", nil, player)
 			player:Kick("This match is not yours.")
@@ -154,6 +192,18 @@ function MatchSetup.finished()
 	end)
 end
 
+-- The server's access code, for those a lobby sends in later (Backfill).
+function MatchSetup.code(): string?
+	return record and record.code
+end
+
+-- How many of `team`'s places no player of the match holds, those who left counted as holding theirs (they may come
+-- back); bots play the rest.
+function MatchSetup.free(team: string): number
+	local ids = record and record.teams[team] or {}
+	return math.max(0, Config.HeroesPerTeam - #ids)
+end
+
 -- The party `userId` came with (all its members' ids), or just him.
 function MatchSetup.partyOf(userId: number): { number }
 	for _, party in record and record.parties or {} do
@@ -188,11 +238,14 @@ function MatchSetup.start()
 	if record then
 		-- The record lives only as long as this server keeps it alive, so a server that went down offers nobody to
 		-- come back to it (QueueService's Reconnect); one shutting down takes it away at once, as nobody can come
-		-- back to it then.
+		-- back to it then. Each renewal keeps the players a lobby added to it meanwhile (Backfill).
 		task.spawn(function()
 			local map = MemoryStoreService:GetHashMap("Matches")
 			while record and not over do
-				pcall(map.SetAsync, map, game.PrivateServerId, record, RECORD_LIFE)
+				pcall(map.UpdateAsync, map, game.PrivateServerId, function(stored)
+					merge(stored)
+					return record
+				end, RECORD_LIFE)
 				task.wait(RECORD_RENEW)
 			end
 		end)

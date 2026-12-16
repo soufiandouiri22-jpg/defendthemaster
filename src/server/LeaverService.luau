@@ -65,6 +65,17 @@ function LeaverService.start()
 		if gone[player.UserId] and watched() and running() then
 			gone[player.UserId] = nil
 			event:FireAllClients("Back", player.DisplayName)
+		elseif MatchSetup.queued() and running() and Workspace:GetAttribute("Phase") ~= "Waiting" then
+			-- One the queue sent in to take a bot's place (Backfill), once the match let him in (MatchSetup).
+			task.spawn(function()
+				local since = os.clock()
+				while player.Parent and not player:GetAttribute("Team") and os.clock() - since < 10 do
+					task.wait(0.25)
+				end
+				if player.Parent and player:GetAttribute("Team") and running() then
+					event:FireAllClients("Joined", player.DisplayName)
+				end
+			end)
 		end
 	end)
 	for _, player in Players:GetPlayers() do

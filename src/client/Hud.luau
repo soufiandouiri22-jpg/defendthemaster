@@ -322,7 +322,7 @@ local function buildTop(gui: Frame): () -> ()
 	clock.ZIndex = 3
 	-- A training match (MatchSetup) says so under the clock.
 	if Workspace:GetAttribute("Training") == true then
-		local tag = UiStyle.text(board, "TRAINING VS BOTS", 30, C.Gold, Color3.fromRGB(30, 16, 6))
+		local tag = UiStyle.text(board, "TRAINING", 30, C.Gold, Color3.fromRGB(30, 16, 6))
 		tag.AnchorPoint = Vector2.new(0.5, 0)
 		tag.Size = UDim2.fromOffset(360, 34)
 		tag.Position = UDim2.new(0.5, 0, 1, 4)
