@@ -25,6 +25,7 @@ local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
+local BotNames = require(ReplicatedStorage.Shared.BotNames)
 local Config = require(ReplicatedStorage.Shared.Config)
 local HeroKit = require(ReplicatedStorage.Shared.HeroKit)
 local Items = require(ReplicatedStorage.Shared.Items)
@@ -164,6 +165,8 @@ local stalls: { [string]: { Vector3 } } = {}
 local pads: { [string]: { Vector3 } } = {}
 local PAD_NEAR, PAD_FIGHT, PAD_SLACK, PREY_SLACK = 3, 12, 6, 8
 local made = 0
+-- How many bots each team had, for the next one's name (Shared.BotNames, its "DisplayName").
+local named: { [string]: number } = {}
 -- Per team the heroes still to be played by its next bots.
 local waiting: { [string]: { string } } = {}
 -- What a hero carries through the match (his gold, level, points, ranks, items and score), which the bot that plays
@@ -1828,6 +1831,8 @@ local function spawnHero(b: Bot)
 		return
 	end
 	character.Name = hero
+	-- The name over its head (client HeroBars).
+	character:SetAttribute("DisplayName", b.actor:GetAttribute("DisplayName"))
 	local humanoid = HeroService.prepare(character, hero, b.team, b.actor)
 	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not humanoid or not root then
@@ -1862,9 +1867,11 @@ end
 
 local function addBot(team: string)
 	made += 1
+	named[team] = (named[team] or 0) + 1
 	local actor = Instance.new("Configuration")
 	actor.Name = string.format("%s bot %d", team, made)
 	actor:SetAttribute("Team", team)
+	actor:SetAttribute("DisplayName", (BotNames.of(MatchSetup.seed(), team, named[team])))
 	local heir = heirs[team] and table.remove(heirs[team], 1)
 	for key, value in if heir then heir.state else {} do
 		actor:SetAttribute(key, value)
@@ -2070,6 +2077,10 @@ local function takeBack(player: Player)
 		return
 	end
 	local joining = own ~= nil and b ~= mine
+	-- Before the bot's items and ranks, so his tips know they are not his doing (client Tips).
+	if joining then
+		player:SetAttribute("Joined", true)
+	end
 	for _, key in CARRIED do
 		if not (joining and SCORE[key]) then
 			player:SetAttribute(key, b.actor:GetAttribute(key))

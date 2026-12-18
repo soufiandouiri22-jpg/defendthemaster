@@ -120,7 +120,7 @@ local function state(): any
 			locked = pick.locked,
 			shown = if player then player:GetAttribute("RankShown") else nil,
 			division = if player then player:GetAttribute("RankDivision") else nil,
-			level = if player then player:GetAttribute("AccountLevel") else nil,
+			level = if player then player:GetAttribute("AccountLevel") else pick.level,
 			mastery = if player then masteries(player) else nil,
 		})
 	end

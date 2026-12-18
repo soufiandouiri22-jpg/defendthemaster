@@ -21,6 +21,7 @@ local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
 local Workspace = game:GetService("Workspace")
 
+local BotNames = require(ReplicatedStorage.Shared.BotNames)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Lineup = require(ReplicatedStorage.Shared.Lineup)
 local Loading = require(ReplicatedFirst:WaitForChild("Loading"))
@@ -237,11 +238,13 @@ local function travelling(lineup: any): { Entry }
 		end
 		local order = Lineup.botOrder(lineup.seed or 0, team)
 		for offset, hero in Lineup.botHeroes(order, taken, Config.HeroesPerTeam - count) do
+			local name, level = BotNames.of(lineup.seed or 0, team, offset)
 			table.insert(list, {
 				team = team,
 				index = count + offset,
 				userId = 0,
-				name = "Bot",
+				name = name,
+				level = level,
 				hero = hero,
 				mastery = 0,
 				empty = false,
@@ -253,7 +256,7 @@ end
 
 -- The line under a player's name, in the middle of `plate` at `y`: his rank's badge, its name in the tier's colour
 -- and his LP (a Sunborn or Master his place on the ladder); while he plays his placements how far he is, before
--- them UNRANKED; a bot's BOT.
+-- them UNRANKED, as a bot's (which plays as a player, Shared.BotNames).
 local function rankLine(plate: Frame, entry: Entry, y: number)
 	local line = UiStyle.frame(plate, UDim2.new(1, -20, 0, 30), UDim2.fromOffset(10, y))
 	line.BackgroundTransparency = 1
@@ -265,7 +268,7 @@ local function rankLine(plate: Frame, entry: Entry, y: number)
 		label.LayoutOrder = order
 	end
 	if entry.userId <= 0 then
-		text("BOT", C.CreamDark, 1)
+		text("UNRANKED", C.CreamDark, 1)
 		return
 	end
 	local tier = entry.shown
@@ -379,7 +382,8 @@ local function draw(card: Card, entry: Entry)
 		return
 	end
 
-	-- The avatar's round on the plate's top edge, over the card's frame so the card does not cut it; a bot's shows BOT.
+	-- The avatar's round on the plate's top edge, over the card's frame so the card does not cut it; a bot's shows its
+	-- hero's face, with its account level as a player's.
 	local round = UiStyle.frame(
 		card.frame,
 		UDim2.fromOffset(AVATAR, AVATAR),
@@ -400,10 +404,21 @@ local function draw(card: Card, entry: Entry)
 		head.Parent = round
 		UiStyle.corner(head, UDim.new(0.5, 0))
 	else
-		local bot = Widgets.label(round, "BOT", 22, C.Cream, nil, C.Edge)
-		bot.ZIndex = 4
+		local portrait = entry.hero and Config.Heroes[entry.hero] and Config.Heroes[entry.hero].Portrait
+		if portrait then
+			local x, y, size = table.unpack(portrait.Face)
+			local face = Instance.new("ImageLabel")
+			face.BackgroundTransparency = 1
+			face.Size = UDim2.fromScale(1, 1)
+			face.Image = portrait.Image
+			face.ImageRectOffset = Vector2.new(x, y)
+			face.ImageRectSize = Vector2.new(size, size)
+			face.ZIndex = 4
+			face.Parent = round
+			UiStyle.corner(face, UDim.new(0.5, 0))
+		end
 	end
-	if entry.userId > 0 and entry.level then
+	if entry.level then
 		levelRound(round, entry.level)
 	end
 

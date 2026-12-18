@@ -247,7 +247,7 @@ local function display(actor: Instance?, character: Model?): string?
 	if actor and actor:IsA("Player") then
 		return actor.DisplayName
 	end
-	return character and character:GetAttribute("Hero")
+	return actor and actor:GetAttribute("DisplayName") or character and character:GetAttribute("Hero")
 end
 
 -- Tells every client of the death of `player`'s hero `character` at `position` (Net.Kill): the call, whether Wipeout

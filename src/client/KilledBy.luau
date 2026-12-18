@@ -85,7 +85,7 @@ function KilledBy.start()
 		elseif typeof(killer) == "Instance" and killer:IsA("Player") then
 			name.Text = killer.DisplayName
 		else
-			name.Text = "Bot"
+			name.Text = kill.killerName or "Bot"
 		end
 		name.TextColor3 = Config.Teams[Side.shown(kill.killerTeam)].Color
 

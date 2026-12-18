@@ -89,8 +89,9 @@ local function build(model: Model)
 	level.ZIndex = 3
 
 	local owner = Players:GetPlayerFromCharacter(model)
-	local name =
-		UiStyle.text(gui, if owner then owner.DisplayName else model:GetAttribute("Hero") or "", 16, C.Cream, C.Edge)
+	-- A bot's is its player's name (Shared.BotNames, BotService).
+	local label = if owner then owner.DisplayName else model:GetAttribute("DisplayName") or model:GetAttribute("Hero")
+	local name = UiStyle.text(gui, label or "", 16, C.Cream, C.Edge)
 	name.Size = UDim2.new(1, 0, 0, NAME)
 	name.TextTruncate = Enum.TextTruncate.AtEnd
 

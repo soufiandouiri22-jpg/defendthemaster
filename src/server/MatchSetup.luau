@@ -15,6 +15,7 @@ local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
 local Workspace = game:GetService("Workspace")
 
+local BotNames = require(ReplicatedStorage.Shared.BotNames)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Places = require(ReplicatedStorage.Shared.Places)
 local ProfileService = require(script.Parent.ProfileService)
@@ -46,6 +47,8 @@ export type Slot = {
 	player: Player?,
 	userId: number,
 	name: string,
+	-- A bot's account level (Shared.BotNames).
+	level: number?,
 }
 
 local record: Record? = nil
@@ -386,13 +389,18 @@ function MatchSetup.slots(): { Slot }
 		local team, index = string.match(key, "^(%a+)(%d+)$")
 		local n = tonumber(index) :: number
 		local player = byTeam[team :: string][n]
+		local botName, botLevel = nil, nil
+		if not player then
+			botName, botLevel = BotNames.of(MatchSetup.seed(), team :: string, n - #byTeam[team :: string])
+		end
 		table.insert(slots, {
 			key = key,
 			team = team :: string,
 			index = n,
 			player = player,
 			userId = if player then player.UserId else 0,
-			name = if player then player.DisplayName else "Bot",
+			name = if player then player.DisplayName else botName :: string,
+			level = botLevel,
 		})
 	end
 	return slots

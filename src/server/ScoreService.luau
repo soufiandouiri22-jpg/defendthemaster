@@ -1,6 +1,6 @@
 -- What the scoreboard (the client's Scoreboard) shows of every hero: ReplicatedStorage.Scores holds a Configuration
 -- per player or bot (Actors), so every client sees the bots as well, whose own attributes stay on the server. Each
--- carries "Name" (the player's display name, "" for a bot), "Player" (his UserId, 0 for a bot), "Order" (when he
+-- carries "Name" (the player's display name, a bot's its player's name, Shared.BotNames), "Player" (his UserId, 0 for a bot), "Order" (when he
 -- joined, which keeps the rows in place), "Team", "Hero", "Level", "Kills", "Deaths" and "Assists"
 -- (ProgressService), his bag ("Item" .. n and "Count" .. n, Shared.Items) and "RespawnAt" while his hero is dead.
 
@@ -27,7 +27,10 @@ local function sync(folder: Folder)
 			local made = Instance.new("Configuration")
 			made.Name = actor.Name
 			made:SetAttribute("Order", joined)
-			made:SetAttribute("Name", if actor:IsA("Player") then actor.DisplayName else "")
+			made:SetAttribute(
+				"Name",
+				if actor:IsA("Player") then actor.DisplayName else actor:GetAttribute("DisplayName") or ""
+			)
 			made:SetAttribute("Player", if actor:IsA("Player") then actor.UserId else 0)
 			made.Parent = folder
 			entries[actor] = made

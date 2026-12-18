@@ -312,7 +312,7 @@ local function board(list: { Line }, winner: string, mvp: Line?): { any }
 		local player = line.actor :: Player
 		table.insert(rows, {
 			userId = if human then player.UserId else 0,
-			name = if human then player.DisplayName else "Bot",
+			name = if human then player.DisplayName else line.actor:GetAttribute("DisplayName") or "Bot",
 			team = line.team,
 			hero = line.hero,
 			kills = line.kills,
@@ -373,7 +373,9 @@ local function finish(winner: string)
 		},
 		duration = math.max(0, ended - started),
 		mvpName = if mvp
-			then (if mvp.actor:IsA("Player") then (mvp.actor :: Player).DisplayName else mvp.hero)
+			then (if mvp.actor:IsA("Player")
+				then (mvp.actor :: Player).DisplayName
+				else mvp.actor:GetAttribute("DisplayName") or mvp.hero)
 			else nil,
 		mvpHero = if mvp then mvp.hero else nil,
 		returnAt = Workspace:GetServerTimeNow() + Config.MatchEnd.Return,

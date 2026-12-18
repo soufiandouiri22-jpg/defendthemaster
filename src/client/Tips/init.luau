@@ -242,7 +242,13 @@ local function pick(): Tip?
 			continue
 		end
 		if tip.skip and tip.skip() then
-			save(tip)
+			-- One who took over from a bot (the player attribute "Joined", BotService) has its items and ranks, not
+			-- done by him: the tip comes again in his next match.
+			if player:GetAttribute("Joined") then
+				seen[tip.id] = true
+			else
+				save(tip)
+			end
 			continue
 		end
 		if fits(tip) then
